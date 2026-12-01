@@ -90,10 +90,12 @@ export const FORMA_PAGO_CABECERA_LABEL: Record<FormaPagoCabecera, string> = {
 }
 
 // Medio de un pago, lo que muestran los listados (cuenta corriente, detalle de factura, Historial).
-export type MedioDePago = Pick<PagoProveedorMedio, 'id' | 'medio' | 'monto' | 'numero' | 'banco' | 'fecha_pago' | 'orden'>
+export type MedioDePago = Pick<PagoProveedorMedio, 'id' | 'medio' | 'monto' | 'numero' | 'banco' | 'fecha_pago' | 'orden'> & {
+  cuenta?: { nombre: string } | null // docs/77: de qué cuenta salió la transferencia
+}
 
 // Embed de los medios en un select de pagos_proveedor (requiere docs/65).
-export const SELECT_MEDIOS_PAGO = 'medios:pagos_proveedor_medios!pagos_proveedor_medios_pago_proveedor_id_fkey(id, medio, monto, numero, banco, fecha_pago, orden)'
+export const SELECT_MEDIOS_PAGO = 'medios:pagos_proveedor_medios!pagos_proveedor_medios_pago_proveedor_id_fkey(id, medio, monto, numero, banco, fecha_pago, orden, cuenta:cuentas(nombre))'
 
 export function ordenarMedios<T extends { orden: number }>(medios: T[] | null | undefined): T[] {
   return [...(medios ?? [])].sort((a, b) => a.orden - b.orden)
@@ -107,19 +109,21 @@ export const AJUSTE_REDONDEO_LABEL = 'Ajuste por redondeo'
 export function etiquetaFormaPago(pago: {
   forma_pago: FormaPagoCabecera | null
   cheque_numero: string | null
-  medios?: { medio: FormaPagoEgreso }[] | null
+  medios?: { medio: FormaPagoEgreso; cuenta?: { nombre: string } | null }[] | null
 }): string {
   if (pago.forma_pago === null) return AJUSTE_REDONDEO_LABEL
   if (pago.forma_pago === 'mixto') {
     const n = pago.medios?.length ?? 0
     return n > 0 ? `Mixto (${n} medios)` : 'Mixto'
   }
-  return `${FORMA_PAGO_CABECERA_LABEL[pago.forma_pago]}${pago.cheque_numero ? ` N° ${pago.cheque_numero}` : ''}`
+  // docs/77: "Transferencia · Galicia" cuando se sabe de qué cuenta salió.
+  const cuenta = pago.forma_pago === 'transferencia' ? pago.medios?.[0]?.cuenta?.nombre : null
+  return `${FORMA_PAGO_CABECERA_LABEL[pago.forma_pago]}${pago.cheque_numero ? ` N° ${pago.cheque_numero}` : ''}${cuenta ? ` · ${cuenta}` : ''}`
 }
 
 // "Cheque N° 123 · Nación · vence 26/11" para un renglón del detalle de medios.
-export function etiquetaMedio(m: Pick<MedioDePago, 'medio' | 'numero' | 'banco'>): string {
-  return [FORMA_PAGO_EGRESO_LABEL[m.medio] + (m.numero ? ` N° ${m.numero}` : ''), m.banco].filter(Boolean).join(' · ')
+export function etiquetaMedio(m: Pick<MedioDePago, 'medio' | 'numero' | 'banco' | 'cuenta'>): string {
+  return [FORMA_PAGO_EGRESO_LABEL[m.medio] + (m.numero ? ` N° ${m.numero}` : ''), m.banco, m.cuenta?.nombre].filter(Boolean).join(' · ')
 }
 
 export function esCheque(formaPago: FormaPagoEgreso): boolean {
@@ -1085,6 +1089,7 @@ export type RegistrarEgresoGeneralInput = {
   cierreCajaId?: string | null
   fecha?: string // DATE 'YYYY-MM-DD' — fecha real del egreso, editable desde el módulo Egresos.
   // Sin especificar, hoy: el egreso de turno del cajero (Virikyna Local) nunca la manda.
+  cuentaId?: string | null // docs/77: transferencia desde Gestión (Mercado Pago o Galicia)
 }
 
 // Único punto de llamada al RPC `registrar_egreso_general` — gasto sin proveedor (sueldo,
@@ -1100,5 +1105,7 @@ export function registrarEgresoGeneral(supabase: SupabaseClient, input: Registra
     p_origen: input.origen ?? 'general',
     p_cierre_caja_id: input.cierreCajaId ?? null,
     p_fecha: input.fecha ?? fechaHoyISO(),
+    // docs/77: solo si se eligió (Local no la manda y la base usa la cuenta de siempre).
+    ...(input.formaPago === 'transferencia' && input.cuentaId ? { p_cuenta_id: input.cuentaId } : {}),
   })
 }

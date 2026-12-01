@@ -19,6 +19,7 @@ import { FORMA_PAGO_LABEL } from '../../lib/comprobante'
 import { useEnterComoTab } from '../../lib/useEnterComoTab'
 import { Modal } from './Modal'
 import { ConfirmDialog } from './ConfirmDialog'
+import { useCuentasTransferencia } from '../../lib/cuentasTransferencia'
 import { ConfirmarPagoDialog, mediosParaConfirmar, type FilaRepartoConfirmacion } from './ConfirmarPagoDialog'
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
 import { Field, ErrorText, inputClass } from './FormField'
@@ -102,6 +103,9 @@ export function CobrarClienteModal({
   }
 
   const { medios, cambiar: cambiarMedios } = useMediosPago<FormaPagoCobro>(monto, 'efectivo')
+  // docs/77: desde Gestión la transferencia elige a qué cuenta entra (en Local va al Cierre Z).
+  const cuentasQ = useCuentasTransferencia(supabase, origen === 'general')
+  const cuentas = origen === 'general' ? cuentasQ.data : undefined
   const montoNum = monto.trim() === '' ? NaN : Number(monto)
   // docs/71: ajuste por redondeo (no es plata, no entra a la caja). Lo que cancela = plata + ajuste.
   const [ajuste, setAjuste] = useState('')
@@ -159,7 +163,7 @@ export function CobrarClienteModal({
               ? errorAjuste
               : sinPlata
                 ? null
-                : validarMedios(medios, montoNum)
+                : validarMedios(medios, montoNum, origen === 'general' ? { exigirCuenta: 'entra' } : {})
     if (invalido) {
       setError(invalido)
       return
@@ -366,6 +370,8 @@ export function CobrarClienteModal({
             opciones={OPCIONES_MEDIO_COBRO}
             conCheques={false}
             titulo="Medios de cobro"
+            cuentas={cuentas}
+            sentidoCuenta="entra"
           />
         )}
 
@@ -456,7 +462,7 @@ export function CobrarClienteModal({
             ...(compValido > 0 && vinculo
               ? [{ etiqueta: `Compensación con la cuenta de ${vinculo.proveedorNombre} (proveedor)`, monto: compValido, detalle: 'No es plata: no entra a la caja' }]
               : []),
-            ...(sinPlata ? [] : mediosParaConfirmar(medios, (m) => FORMA_PAGO_LABEL[m])),
+            ...(sinPlata ? [] : mediosParaConfirmar(medios, (m) => FORMA_PAGO_LABEL[m], cuentas)),
           ]}
           reparto={[
             ...filasPreview.map<FilaRepartoConfirmacion>(({ venta, aplica, saldoFinal }) => ({

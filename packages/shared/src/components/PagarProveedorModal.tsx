@@ -22,6 +22,7 @@ import { friendlyError, mensajeErrorGuardado } from '../../lib/supabaseErrors'
 import { useEnterComoTab } from '../../lib/useEnterComoTab'
 import { Modal } from './Modal'
 import { ConfirmDialog } from './ConfirmDialog'
+import { useCuentasTransferencia } from '../../lib/cuentasTransferencia'
 import { ConfirmarPagoDialog, mediosParaConfirmar, type FilaRepartoConfirmacion } from './ConfirmarPagoDialog'
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
 import { Field, ErrorText, inputClass, selectClass } from './FormField'
@@ -121,6 +122,8 @@ export function PagarProveedorModal({
   }
 
   const { medios, cambiar: cambiarMedios } = useMediosPago(monto)
+  // docs/77: desde Gestión la transferencia elige Mercado Pago o Galicia.
+  const cuentasQ = useCuentasTransferencia(supabase, variosMedios)
   const montoNum = monto.trim() === '' ? NaN : Number(monto)
   // docs/71: ajuste por redondeo con signo. Lo que cancela el pago = plata + ajuste (no es plata).
   const [ajuste, setAjuste] = useState('')
@@ -202,7 +205,7 @@ export function PagarProveedorModal({
           ? 'Ingresá un monto mayor a cero.'
           : sinPlata
             ? null
-            : validarMedios(medios, montoNum, { fechaPagoProveedor: fecha })
+            : validarMedios(medios, montoNum, { fechaPagoProveedor: fecha, exigirCuenta: 'sale' })
       : validarPagoProveedor({
           monto: montoNum,
           formaPago,
@@ -417,7 +420,7 @@ export function PagarProveedorModal({
                 : 'Ajuste por redondeo sin plata — no sale plata ni se registra un egreso.'}
           </p>
         ) : variosMedios ? (
-          <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={montoNum} fechaPago={fecha} conResumen={false} />
+          <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={montoNum} fechaPago={fecha} conResumen={false} cuentas={cuentasQ.data} />
         ) : (
           <>
             <Field label="Forma de pago">
@@ -609,7 +612,7 @@ export function PagarProveedorModal({
             ...(sinPlata
               ? []
               : variosMedios
-                ? mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m])
+                ? mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m], cuentasQ.data)
                 : [
                     {
                       etiqueta: FORMA_PAGO_EGRESO_LABEL[formaPago],

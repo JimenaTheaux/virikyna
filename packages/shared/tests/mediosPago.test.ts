@@ -7,6 +7,7 @@ import {
   generarCheques,
   nuevoMedio,
   payloadMedios,
+  payloadMediosCobro,
   sumarDias,
   totalMedios,
   validarMedios,
@@ -74,4 +75,32 @@ test('payloadMedios: solo los cheques llevan número, banco y fecha; banco vací
     { medio: 'efectivo', monto: 100 },
     { medio: 'cheque', monto: 200.46, numero: '12', banco: null, fecha_pago: '2026-11-26', propio: true },
   ])
+})
+
+// docs/77: la transferencia lleva la cuenta elegida (Mercado Pago o Galicia) desde Gestión.
+test('payload: cuenta_id solo en transferencias con cuenta elegida', () => {
+  assert.deepEqual(
+    payloadMedios([
+      nuevoMedio('transferencia', '100', { cuentaId: 'GA' }),
+      nuevoMedio('transferencia', '50'),
+      nuevoMedio('efectivo', '30', { cuentaId: 'GA' }),
+    ]),
+    [
+      { medio: 'transferencia', monto: 100, cuenta_id: 'GA' },
+      { medio: 'transferencia', monto: 50 },
+      { medio: 'efectivo', monto: 30 },
+    ],
+  )
+  assert.deepEqual(payloadMediosCobro([nuevoMedio('transferencia', '10', { cuentaId: 'MP' }), nuevoMedio('qr', '5', { cuentaId: 'MP' })]), [
+    { forma_pago: 'transferencia', monto: 10, cuenta_id: 'MP' },
+    { forma_pago: 'qr', monto: 5 },
+  ])
+})
+
+test('validarMedios exige la cuenta de la transferencia solo si se pide', () => {
+  const medios = [nuevoMedio('efectivo', '60'), nuevoMedio('transferencia', '40')]
+  assert.equal(validarMedios(medios, 100), null)
+  assert.equal(validarMedios(medios, 100, { exigirCuenta: 'sale' }), 'Elegí de qué cuenta sale la transferencia (medio 2): Mercado Pago o Galicia.')
+  assert.equal(validarMedios(medios, 100, { exigirCuenta: 'entra' }), 'Elegí a qué cuenta entra la transferencia (medio 2): Mercado Pago o Galicia.')
+  assert.equal(validarMedios([medios[0], { ...medios[1], cuentaId: 'GA' }], 100, { exigirCuenta: 'sale' }), null)
 })

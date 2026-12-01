@@ -8,6 +8,7 @@ import { friendlyError, mensajeErrorGuardado } from '../../lib/supabaseErrors'
 import { useEnterComoTab } from '../../lib/useEnterComoTab'
 import { Modal } from './Modal'
 import { ConfirmDialog } from './ConfirmDialog'
+import { useCuentasTransferencia } from '../../lib/cuentasTransferencia'
 import { ConfirmarPagoDialog, mediosParaConfirmar } from './ConfirmarPagoDialog'
 import { MediosPagoEditor, ResumenMedios, useMediosPago } from './MediosPagoEditor'
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
@@ -76,6 +77,7 @@ export function LiquidarSueldoModal({ supabase, proveedorId, proveedorNombre, cl
     ? Math.round((sueldoNum - compValido - aPagarNum) * 100) / 100
     : NaN
   const { medios, cambiar: cambiarMedios } = useMediosPago(aPagar, 'transferencia')
+  const cuentasQ = useCuentasTransferencia(supabase) // docs/77
   const hayPlata = Number.isFinite(aPagarNum) && aPagarNum > 0
   const mediosNoCierran = hayPlata && diferenciaMedios(aPagarNum, medios).estado !== 'cierra'
 
@@ -118,7 +120,7 @@ export function LiquidarSueldoModal({ supabase, proveedorId, proveedorNombre, cl
                   : !fecha
                     ? 'Ingresá la fecha.'
                     : hayPlata
-                      ? validarMedios(medios, aPagarNum, { fechaPagoProveedor: fecha })
+                      ? validarMedios(medios, aPagarNum, { fechaPagoProveedor: fecha, exigirCuenta: 'sale' })
                       : null
     if (invalido) {
       setError(invalido)
@@ -238,7 +240,7 @@ export function LiquidarSueldoModal({ supabase, proveedorId, proveedorNombre, cl
         </div>
 
         {hayPlata && (
-          <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={aPagarNum} fechaPago={fecha} conResumen={false} />
+          <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={aPagarNum} fechaPago={fecha} conResumen={false} cuentas={cuentasQ.data} />
         )}
 
         <Field label="Nota (opcional)">
@@ -282,7 +284,7 @@ export function LiquidarSueldoModal({ supabase, proveedorId, proveedorNombre, cl
           origen="Caja Gestión"
           medios={[
             ...(compValido > 0 ? [{ etiqueta: 'Descontado de la cuenta corriente (compensación)', monto: compValido, detalle: 'No es plata' }] : []),
-            ...(hayPlata ? mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m]) : []),
+            ...(hayPlata ? mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m], cuentasQ.data) : []),
           ]}
           reparto={[
             { etiqueta: `Comprobante X "${numero}"`, aplica: Math.round((compValido + (hayPlata ? aPagarNum : 0)) * 100) / 100, queda: pendiente },

@@ -341,6 +341,7 @@ export type PagoProveedorMedio = {
   propio: boolean
   orden: number
   revierte_medio_id: string | null
+  cuenta_id: string | null // docs/77: cuenta de la que salió la transferencia
   created_at: string
 }
 
@@ -501,6 +502,7 @@ export type Egreso = {
   fecha: string // DATE ('YYYY-MM-DD') — fecha real del egreso, editable desde el módulo Egresos
   // (default hoy). created_at sigue siendo el timestamp de carga en el sistema, no se toca.
   pago_proveedor_id: string | null // docs/31: pago que generó este egreso (categoria 'pago_proveedor')
+  cuenta_id: string | null // docs/77: cuenta de la que salió la transferencia
   created_at: string
 }
 
@@ -623,6 +625,7 @@ export type PagoClienteMedio = {
   monto: number // negativo solo en el espejo de una reversión
   orden: number
   revierte_medio_id: string | null
+  cuenta_id: string | null // docs/77: cuenta a la que entró la transferencia (cobros de Gestión)
   created_at: string
 }
 

@@ -13,6 +13,14 @@ export type MedioPagoForm<M extends string = FormaPagoEgreso> = {
   numero: string // cheque / eCheq
   banco: string
   fechaPago: string // 'AAAA-MM-DD', cuándo se cobra el cheque
+  // docs/77: cuenta de una transferencia desde Gestión (Mercado Pago o Galicia). '' = sin elegir;
+  // en Local nunca se elige y la base usa la de siempre.
+  cuentaId: string
+}
+
+// docs/77: solo la transferencia lleva cuenta.
+export function llevaCuenta(medio: string): boolean {
+  return medio === 'transferencia'
 }
 
 export function esChequeMedio(medio: string): boolean {
@@ -26,7 +34,7 @@ export function nuevoMedio<M extends string = FormaPagoEgreso>(
   extra: Partial<MedioPagoForm<M>> = {},
 ): MedioPagoForm<M> {
   secuencia += 1
-  return { key: `medio-${secuencia}`, medio, monto, numero: '', banco: '', fechaPago: '', ...extra }
+  return { key: `medio-${secuencia}`, medio, monto, numero: '', banco: '', fechaPago: '', cuentaId: '', ...extra }
 }
 
 const centavos = (n: number) => Math.round(n * 100)
@@ -55,13 +63,27 @@ export function diferenciaMedios(total: number, medios: Pick<MedioPagoForm, 'mon
 export function validarMedios(
   medios: MedioPagoForm<string>[],
   total: number,
-  { permiteSinMedios = false, fechaPagoProveedor = '' }: { permiteSinMedios?: boolean; fechaPagoProveedor?: string } = {},
+  {
+    permiteSinMedios = false,
+    fechaPagoProveedor = '',
+    exigirCuenta,
+  }: {
+    permiteSinMedios?: boolean
+    fechaPagoProveedor?: string
+    // docs/77: desde Gestión cada transferencia tiene que decir de qué cuenta sale (pago) o a cuál entra (cobro).
+    exigirCuenta?: 'sale' | 'entra'
+  } = {},
 ): string | null {
   if (medios.length === 0) return permiteSinMedios && total === 0 ? null : 'Agregá al menos un medio de pago.'
   for (const [i, m] of medios.entries()) {
     const n = i + 1
     const monto = montoDe(m)
     if (!Number.isFinite(monto) || monto <= 0) return `Ingresá el monto del medio ${n}.`
+    if (exigirCuenta && llevaCuenta(m.medio) && !m.cuentaId) {
+      return exigirCuenta === 'sale'
+        ? `Elegí de qué cuenta sale la transferencia (medio ${n}): Mercado Pago o Galicia.`
+        : `Elegí a qué cuenta entra la transferencia (medio ${n}): Mercado Pago o Galicia.`
+    }
     if (esChequeMedio(m.medio)) {
       if (!m.numero.trim()) return `Ingresá el número del cheque (medio ${n}).`
       if (!m.fechaPago) return `Ingresá la fecha de pago del cheque ${m.numero.trim()}.`
@@ -126,7 +148,11 @@ export function generarCheques(input: GenerarChequesInput): MedioPagoForm[] {
 // pone el RPC).
 // docs/68: p_medios de registrar_cobro_cliente ({forma_pago, monto}; sin cheques).
 export function payloadMediosCobro(medios: MedioPagoForm<FormaPagoCobro>[]) {
-  return medios.map((m) => ({ forma_pago: m.medio, monto: Math.round(montoDe(m) * 100) / 100 }))
+  return medios.map((m) => ({
+    forma_pago: m.medio,
+    monto: Math.round(montoDe(m) * 100) / 100,
+    ...(llevaCuenta(m.medio) && m.cuentaId ? { cuenta_id: m.cuentaId } : {}), // docs/77
+  }))
 }
 
 export function payloadMedios(medios: MedioPagoForm[]) {
@@ -136,6 +162,7 @@ export function payloadMedios(medios: MedioPagoForm[]) {
       medio: m.medio,
       monto: Math.round(montoDe(m) * 100) / 100,
       ...(cheque ? { numero: m.numero.trim(), banco: m.banco.trim() || null, fecha_pago: m.fechaPago, propio: true } : {}),
+      ...(llevaCuenta(m.medio) && m.cuentaId ? { cuenta_id: m.cuentaId } : {}), // docs/77
     }
   })
 }

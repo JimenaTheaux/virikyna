@@ -106,7 +106,9 @@ export function useComprobantesCliente(supabase: SupabaseClient, clienteId: stri
 }
 
 export type AplicacionDeCobro = Pick<PagoClienteAplicacion, 'id' | 'venta_id' | 'monto' | 'revertida_at'>
-export type MedioDeCobro = Pick<PagoClienteMedio, 'id' | 'forma_pago' | 'monto' | 'orden'>
+export type MedioDeCobro = Pick<PagoClienteMedio, 'id' | 'forma_pago' | 'monto' | 'orden'> & {
+  cuenta?: { nombre: string } | null // docs/77: a qué cuenta entró la transferencia
+}
 
 export type CobroClienteConDetalle = PagoCliente & {
   usuario_nombre: string | null
@@ -122,7 +124,7 @@ export function useCobrosCliente(supabase: SupabaseClient, clienteId: string) {
       const { data, error } = await supabase
         .from('pagos_cliente')
         .select(
-          '*, aplicaciones:pagos_cliente_aplicaciones!pagos_cliente_aplicaciones_pago_cliente_id_fkey(id, venta_id, monto, revertida_at), medios:pagos_cliente_medios!pagos_cliente_medios_pago_cliente_id_fkey(id, forma_pago, monto, orden)',
+          '*, aplicaciones:pagos_cliente_aplicaciones!pagos_cliente_aplicaciones_pago_cliente_id_fkey(id, venta_id, monto, revertida_at), medios:pagos_cliente_medios!pagos_cliente_medios_pago_cliente_id_fkey(id, forma_pago, monto, orden, cuenta:cuentas(nombre))',
         )
         .eq('cliente_id', clienteId)
         .order('fecha', { ascending: false })

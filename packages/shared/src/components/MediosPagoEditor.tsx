@@ -6,12 +6,14 @@ import {
   diferenciaMedios,
   esChequeMedio,
   generarCheques,
+  llevaCuenta,
   montoDe,
   nuevoMedio,
   totalMedios,
   type GenerarChequesInput,
   type MedioPagoForm,
 } from '../../lib/mediosPago'
+import type { CuentaTransferencia } from '../../lib/cuentasTransferencia'
 import { Field, inputClass, selectClass } from './FormField'
 import { MontoInput } from './MontoInput'
 
@@ -51,6 +53,52 @@ type Props<M extends string> = {
   conCheques?: boolean
   titulo?: string
   medioNuevo?: M // el que propone "+ Agregar medio"
+  // docs/77: desde Gestión cada transferencia elige la cuenta (Mercado Pago o Galicia). Sin esto
+  // (Local) no se muestra y la base usa la cuenta de siempre.
+  cuentas?: CuentaTransferencia[]
+  sentidoCuenta?: 'sale' | 'entra'
+}
+
+// docs/77: "Sale de: [Mercado Pago] [Galicia]" — botones grandes, la elegida resaltada.
+export function SelectorCuentaTransferencia({
+  cuentas,
+  value,
+  onChange,
+  sentido = 'sale',
+  etiquetaAria,
+}: {
+  cuentas: CuentaTransferencia[]
+  value: string
+  onChange: (cuentaId: string) => void
+  sentido?: 'sale' | 'entra'
+  etiquetaAria: string
+}) {
+  return (
+    <div role="radiogroup" aria-label={etiquetaAria} className="flex flex-wrap items-center gap-2">
+      <span className="font-sans text-label-bold text-ink-soft">{sentido === 'sale' ? 'Sale de:' : 'Entra a:'}</span>
+      {cuentas.map((c) => {
+        const elegida = value === c.id
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={elegida}
+            onClick={() => onChange(c.id)}
+            className={`rounded border px-3 py-1.5 font-sans text-label-bold ${
+              elegida
+                ? 'border-accent-dark bg-accent-dark text-white'
+                : 'border-line bg-surface text-ink hover:border-accent hover:bg-accent-light'
+            }`}
+          >
+            {elegida && <span aria-hidden="true">✓ </span>}
+            {c.nombre}
+          </button>
+        )
+      })}
+      {!value && <span className="font-sans text-label-md text-badge-amber-text">Elegí la cuenta</span>}
+    </div>
+  )
 }
 
 const ESTADO_DIFERENCIA = {
@@ -90,6 +138,8 @@ export function MediosPagoEditor<M extends string = FormaPagoEgreso>({
   conCheques = true,
   titulo = 'Medios de pago',
   medioNuevo = 'transferencia' as M,
+  cuentas,
+  sentidoCuenta = 'sale',
 }: Props<M>) {
   const idBase = useId()
   const [generando, setGenerando] = useState(false)
@@ -192,6 +242,17 @@ export function MediosPagoEditor<M extends string = FormaPagoEgreso>({
                   <span aria-hidden="true">✕</span>
                 </button>
               </div>
+              {cuentas && cuentas.length > 0 && llevaCuenta(m.medio) && (
+                <div className="mt-2 pl-8 pr-12">
+                  <SelectorCuentaTransferencia
+                    cuentas={cuentas}
+                    value={m.cuentaId}
+                    onChange={(cuentaId) => actualizar(m.key, { cuentaId })}
+                    sentido={sentidoCuenta}
+                    etiquetaAria={`Cuenta de la transferencia (medio ${n})`}
+                  />
+                </div>
+              )}
               {conCheques && cheque && (
                 <div className="mt-2 grid grid-cols-3 gap-2 pl-8 pr-12">
                   <Field label="N° de cheque" compact>

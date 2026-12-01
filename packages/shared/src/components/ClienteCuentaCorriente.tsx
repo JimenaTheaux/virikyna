@@ -818,12 +818,15 @@ function TablaCobros({
                   <ul className="flex flex-col gap-0.5">
                     {p.medios.map((m) => (
                       <li key={m.id}>
-                        {FORMA_PAGO_LABEL[m.forma_pago]} · <span className="tabular-nums">{formatCurrency(Math.abs(Number(m.monto)))}</span>
+                        {FORMA_PAGO_LABEL[m.forma_pago]}{m.cuenta?.nombre ? ` (${m.cuenta.nombre})` : ''} · <span className="tabular-nums">{formatCurrency(Math.abs(Number(m.monto)))}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  FORMA_PAGO_LABEL[p.medios[0]?.forma_pago ?? p.forma_pago]
+                  <>
+                    {FORMA_PAGO_LABEL[p.medios[0]?.forma_pago ?? p.forma_pago]}
+                    {p.medios[0]?.cuenta?.nombre && <span className="block text-ink-soft">{p.medios[0].cuenta.nombre}</span>}
+                  </>
                 )}
               </td>
               <td className="px-3 py-3 text-ink-soft [overflow-wrap:anywhere]">

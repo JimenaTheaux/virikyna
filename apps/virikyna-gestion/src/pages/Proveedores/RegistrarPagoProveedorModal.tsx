@@ -23,6 +23,7 @@ import {
   useRegistrarPagoProveedorV3,
   validarMedios,
 } from '@virikyna/shared'
+import { useCuentasTransferencia } from '@virikyna/shared/lib/cuentasTransferencia'
 import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../../components/Modal'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -57,6 +58,7 @@ export function RegistrarPagoProveedorModal({
   const [fecha, setFecha] = useState(fechaHoyISO())
   const [nota, setNota] = useState('')
   const { medios, cambiar: cambiarMedios } = useMediosPago(monto)
+  const cuentasQ = useCuentasTransferencia(supabase) // docs/77: Mercado Pago o Galicia
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [confirmCerrar, setConfirmCerrar] = useState(false)
@@ -96,7 +98,7 @@ export function RegistrarPagoProveedorModal({
       setError('Ingresá la fecha del pago.')
       return
     }
-    const invalido = validarMedios(medios, montoNum, { fechaPagoProveedor: fecha })
+    const invalido = validarMedios(medios, montoNum, { fechaPagoProveedor: fecha, exigirCuenta: 'sale' })
     if (invalido) {
       setError(invalido)
       return
@@ -203,7 +205,7 @@ export function RegistrarPagoProveedorModal({
           </Field>
         </div>
 
-        <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={montoNum} fechaPago={fecha} conResumen={false} />
+        <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={montoNum} fechaPago={fecha} conResumen={false} cuentas={cuentasQ.data} />
 
         <CampoAjusteRedondeo
           value={ajuste}
@@ -242,7 +244,7 @@ export function RegistrarPagoProveedorModal({
           ajuste={ajusteNum}
           fecha={fecha}
           origen={CAJA_ORIGEN_LABEL.general}
-          medios={mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m])}
+          medios={mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m], cuentasQ.data)}
           reparto={repartoPagoAFactura(montoNum + ajusteNum, facturaCompraId ? (comprobanteEtiqueta ?? 'Esta factura') : null, saldoPendiente)}
           nota={nota.trim() || undefined}
           confirmando={mutation.isPending}

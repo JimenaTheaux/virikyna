@@ -7,6 +7,8 @@ import { Field, ErrorText, inputClass, selectClass } from '../../components/Form
 import { useEnterComoTab } from '@virikyna/shared'
 import { MontoInput } from '@virikyna/shared'
 import { useAvisoSalidaSinGuardar } from '@virikyna/shared/src/components/AvisoSalidaSinGuardar'
+import { useCuentasTransferencia } from '@virikyna/shared/lib/cuentasTransferencia'
+import { SelectorCuentaTransferencia } from '@virikyna/shared/src/components/MediosPagoEditor'
 
 const FORMAS_PAGO_EGRESO = Object.keys(FORMA_PAGO_EGRESO_LABEL) as FormaPagoEgreso[]
 
@@ -18,6 +20,9 @@ export function RegistrarEgresoTab() {
   const [monto, setMonto] = useState('')
   const [descripcion, setDescripcion] = useState('')
   const [formaPago, setFormaPago] = useState<FormaPagoEgreso>('efectivo')
+  // docs/77: la transferencia sale de Mercado Pago o de Galicia (Alicia elige).
+  const [cuentaId, setCuentaId] = useState('')
+  const cuentasQ = useCuentasTransferencia(supabase)
   // Arranca en hoy pero es editable — para cargar un gasto que ocurrió unos días antes.
   const [fecha, setFecha] = useState(fechaHoyISO())
   const [error, setError] = useState<string | null>(null)
@@ -45,6 +50,11 @@ export function RegistrarEgresoTab() {
       return
     }
 
+    if (formaPago === 'transferencia' && !cuentaId) {
+      setError('Elegí de qué cuenta sale la transferencia: Mercado Pago o Galicia.')
+      return
+    }
+
     setSaving(true)
     const { error: rpcError } = await registrarEgresoGeneral(supabase, {
       categoria,
@@ -53,6 +63,7 @@ export function RegistrarEgresoTab() {
       formaPago,
       origen: 'general',
       fecha,
+      cuentaId: formaPago === 'transferencia' ? cuentaId : null,
     })
     setSaving(false)
 
@@ -63,6 +74,7 @@ export function RegistrarEgresoTab() {
     setMonto('')
     setDescripcion('')
     setFecha(fechaHoyISO())
+    setCuentaId('')
     setOk(true)
   }
 
@@ -109,6 +121,17 @@ export function RegistrarEgresoTab() {
           </select>
         </Field>
       </div>
+
+      {formaPago === 'transferencia' && (cuentasQ.data?.length ?? 0) > 0 && (
+        <div className="mt-3">
+          <SelectorCuentaTransferencia
+            cuentas={cuentasQ.data ?? []}
+            value={cuentaId}
+            onChange={setCuentaId}
+            etiquetaAria="Cuenta de la que sale la transferencia"
+          />
+        </div>
+      )}
 
       {error && (
         <div className="mt-3">

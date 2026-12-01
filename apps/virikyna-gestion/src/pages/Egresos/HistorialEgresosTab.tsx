@@ -36,7 +36,7 @@ export function HistorialEgresosTab() {
     // cargó en el sistema) — así un egreso backdateado aparece en el rango que corresponde.
     let query = supabase
       .from('egresos')
-      .select('*')
+      .select('*, cuenta:cuentas(nombre)') // docs/77: de qué cuenta salió la transferencia
       .order('fecha', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(LIMITE)
@@ -52,7 +52,7 @@ export function HistorialEgresosTab() {
       return
     }
 
-    const filasSinUsuario = (data ?? []) as unknown as Egreso[]
+    const filasSinUsuario = (data ?? []) as unknown as (Egreso & { cuenta: { nombre: string } | null })[]
     const [nombrePorUsuario, proveedorPorPago] = await Promise.all([
       nombresPorId(
         supabase,
@@ -151,7 +151,10 @@ export function HistorialEgresosTab() {
                 <td className="whitespace-nowrap px-3 py-3 text-ink-soft">{formatFechaCorta(fila.fecha)}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-ink">{CATEGORIA_EGRESO_LABEL[fila.categoria]}</td>
                 <td className="px-3 py-3 text-right font-semibold text-error">{formatCurrency(-fila.monto)}</td>
-                <td className="px-3 py-3 text-ink-soft">{FORMA_PAGO_EGRESO_LABEL[fila.forma_pago]}</td>
+                <td className="px-3 py-3 text-ink-soft">
+                  {FORMA_PAGO_EGRESO_LABEL[fila.forma_pago]}
+                  {fila.cuenta?.nombre && <span className="block">{fila.cuenta.nombre}</span>}
+                </td>
                 <td className="px-3 py-3 uppercase text-ink-soft">{fila.proveedorNombre ?? '—'}</td>
                 <td className="px-3 py-3">
                   <span

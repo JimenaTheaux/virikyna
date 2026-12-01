@@ -24,11 +24,14 @@ export function repartoPagoAFactura(monto: number, etiqueta: string | null, sald
 
 // Medios del formulario (MediosPagoEditor) → renglones del resumen, con el detalle de cada cheque.
 export function mediosParaConfirmar<M extends string>(
-  medios: { medio: M; monto: string; numero: string; banco: string; fechaPago: string }[],
+  medios: { medio: M; monto: string; numero: string; banco: string; fechaPago: string; cuentaId?: string }[],
   etiqueta: (m: M) => string,
+  cuentas?: { id: string; nombre: string }[], // docs/77: "Transferencia · Galicia"
 ): MedioConfirmacion[] {
   return medios.map((m) => ({
-    etiqueta: etiqueta(m.medio),
+    etiqueta: [etiqueta(m.medio), m.medio === 'transferencia' ? cuentas?.find((c) => c.id === m.cuentaId)?.nombre : null]
+      .filter(Boolean)
+      .join(' · '),
     monto: Number(m.monto),
     detalle:
       [m.numero.trim() && `N° ${m.numero.trim()}`, m.banco.trim(), m.fechaPago && `se cobra el ${formatFechaCorta(m.fechaPago)}`]
