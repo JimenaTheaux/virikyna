@@ -25,6 +25,8 @@ export function ProveedorDetallePage() {
         origen="general"
         permitirEditarAnular
         permitirAplicarACuenta
+        permitirCompensar
+        onVerCliente={(clienteId) => navigate(`/clientes/${clienteId}`)}
         onCopiar={(c) => setCopiarId(c.id)}
         onVolver={() => navigate('/proveedores?tab=proveedores')}
         renderDetalle={({ factura, proveedorNombre, onClose, onChanged }) => (

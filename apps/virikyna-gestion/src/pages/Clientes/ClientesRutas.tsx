@@ -24,6 +24,8 @@ export function ClienteCuentaCorrientePage() {
       onVolver={() => navigate('/clientes')}
       ComprobanteModal={ComprobanteModal}
       permitirRevisarInternas
+      permitirCompensar
+      onVerProveedor={(proveedorId) => navigate(`/proveedores/${proveedorId}`)}
     />
   )
 }

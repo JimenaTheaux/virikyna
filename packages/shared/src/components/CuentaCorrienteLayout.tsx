@@ -83,6 +83,8 @@ type Props<T extends string> = {
   datos: { label: string; valor: ReactNode }[] // CUIT, contacto…
   // motivoDeshabilitada: la acción no se puede usar (se muestra deshabilitada con ese motivo).
   accionPrincipal: { label: string; onClick: () => void; motivoDeshabilitada?: string }
+  // docs/76: una acción más, con borde (no compite con la principal). Ej. "Liquidar sueldo".
+  accionSecundaria?: { label: string; onClick: () => void } | null
   // Una sola acción teal sólida por pantalla (docs/08 §5): con selección, la protagonista es la de la barra.
   conSeleccion: boolean
   debajoCabecera?: ReactNode
@@ -108,6 +110,7 @@ export function CuentaCorrienteLayout<T extends string>({
   titulo,
   datos,
   accionPrincipal,
+  accionSecundaria,
   conSeleccion,
   debajoCabecera,
   kpis,
@@ -166,6 +169,16 @@ export function CuentaCorrienteLayout<T extends string>({
             ))}
           </dl>
         </div>
+        <div className="flex flex-wrap items-start gap-stack-sm">
+        {accionSecundaria && (
+          <button
+            type="button"
+            onClick={accionSecundaria.onClick}
+            className="rounded border border-accent px-4 py-3 font-sans text-label-bold text-accent-darker transition hover:bg-accent-light"
+          >
+            {accionSecundaria.label}
+          </button>
+        )}
         <button
           type="button"
           onClick={accionPrincipal.onClick}
@@ -187,6 +200,7 @@ export function CuentaCorrienteLayout<T extends string>({
             {accionPrincipal.motivoDeshabilitada}
           </span>
         )}
+        </div>
       </div>
 
       {debajoCabecera}

@@ -128,13 +128,17 @@ export function accionRevertible(a: Auditoria, ventaEstado?: string): AccionReve
     return v?.tipo === 'ajuste' && !v.referencia_id ? { tipo: 'movimiento' } : null
   }
   if (a.accion === 'alta' && a.tabla_afectada === 'egresos') {
-    const v = a.valores_nuevos as { categoria?: string } | null
+    const v = a.valores_nuevos as { categoria?: string; pago_proveedor_id?: string | null } | null
     // Un egreso generado automático por un pago a proveedor se revierte desde ESE pago (revierte
     // las 3 filas relacionadas a la vez) — revertirlo acá dejaría el pago y la cuenta sin tocar.
     // Guarda de flujo para evitar un estado inconsistente por accidente, no una restricción de rol.
-    return v?.categoria === 'pago_proveedor' ? null : { tipo: 'movimiento' }
+    // docs/76: un sueldo pagado a una dueña o empleada también viene de un pago (categoría sueldo).
+    return v?.categoria === 'pago_proveedor' || v?.pago_proveedor_id ? null : { tipo: 'movimiento' }
   }
   if (a.accion === 'alta' && ['pagos_proveedor', 'pagos_cliente', 'movimientos_cuenta'].includes(a.tabla_afectada)) {
+    // docs/76: una compensación se revierte entera desde la cuenta corriente, no un lado suelto.
+    const v = a.valores_nuevos as { compensacion_id?: string | null } | null
+    if (v?.compensacion_id) return null
     return { tipo: 'movimiento' }
   }
   return null

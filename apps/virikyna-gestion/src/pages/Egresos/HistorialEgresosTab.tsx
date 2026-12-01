@@ -60,7 +60,8 @@ export function HistorialEgresosTab() {
       ),
       proveedoresPorPago(
         supabase,
-        filasSinUsuario.filter((f) => f.categoria === 'pago_proveedor').map((f) => f.pago_proveedor_id),
+        // docs/76: también los sueldos (pago a una dueña o empleada) vienen de un pago a proveedor.
+        filasSinUsuario.filter((f) => f.pago_proveedor_id).map((f) => f.pago_proveedor_id),
       ),
     ])
     setFilas(
@@ -68,7 +69,7 @@ export function HistorialEgresosTab() {
         ...f,
         usuario: nombrePorUsuario.has(f.usuario_id) ? { nombre: nombrePorUsuario.get(f.usuario_id)! } : null,
         proveedorNombre:
-          f.categoria === 'pago_proveedor' && f.pago_proveedor_id ? proveedorPorPago.get(f.pago_proveedor_id) ?? null : null,
+          f.pago_proveedor_id ? proveedorPorPago.get(f.pago_proveedor_id) ?? null : null,
       })),
     )
     setLoading(false)

@@ -37,6 +37,7 @@ export const TIPO_MOVIMIENTO_CUENTA_LABEL: Record<TipoMovimientoCuenta, string> 
   cierre_z: 'Cierre Z',
   transferencia_interna: 'Transferencia entre cuentas',
   retiro: 'Retiro de efectivo',
+  sueldo: 'Sueldo', // docs/76
 }
 
 // Solo ingreso_manual/egreso se editan directo (editar_movimiento_cuenta, docs/06 sección 12) —

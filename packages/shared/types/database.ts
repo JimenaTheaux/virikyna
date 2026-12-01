@@ -66,6 +66,7 @@ export type TipoMovimientoCuenta =
   | 'cierre_z'
   | 'transferencia_interna'
   | 'retiro'
+  | 'sueldo' // docs/76: pago a una dueña o empleada (proveedor vinculado a un cliente interno)
 
 // ─────────────────────────────────────────────────────────────
 // 2. Tablas sin FK
@@ -104,6 +105,9 @@ export type Proveedor = {
   // docs/69: cuándo y quién cargó (o corrigió) el saldo inicial. Null = nunca se cargó.
   saldo_inicial_fecha: string | null
   saldo_inicial_usuario_id: string | null
+  // docs/76: cliente vinculado (misma persona). Solo lo cambia vincular_proveedor_cliente.
+  // Vinculado a un cliente interno = cuenta de sueldo.
+  cliente_id?: string | null
 }
 
 // CHECK chk_cliente_tiene_nombre: razon_social y nombre_fantasia no pueden ser ambos null.
@@ -319,6 +323,8 @@ export type PagoProveedor = {
   fecha: string // DATE — docs/31, fecha del pago (default hoy AR)
   nota: string | null // docs/31
   created_at: string
+  // docs/76: parte de una compensación (sin medios: no es plata). Se revierte con la compensación.
+  compensacion_id?: string | null
 }
 
 // docs/65 — un medio de un pago a proveedor. Cada pago con monto tiene al menos uno; la reversión
@@ -400,6 +406,24 @@ export type PagoCliente = {
   origen: OrigenEgreso // turno = caja de Local · general = Gestión
   fecha: string // DATE
   nota: string | null
+  // docs/76: parte de una compensación (sin medios: no es plata). Se revierte con la compensación.
+  compensacion_id?: string | null
+}
+
+// docs/76 — compensación entre la cuenta corriente de un cliente y la de su proveedor vinculado.
+export type Compensacion = {
+  id: string
+  cliente_id: string
+  proveedor_id: string
+  monto: number
+  fecha: string // DATE
+  nota: string | null
+  ventas_finalizadas: string[]
+  usuario_id: string
+  created_at: string
+  revertida_at: string | null
+  revertida_por: string | null
+  revertida_motivo: string | null
 }
 
 export type CierreCaja = {

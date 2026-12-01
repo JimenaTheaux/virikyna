@@ -26,6 +26,8 @@ import { ConfirmarPagoDialog, mediosParaConfirmar, type FilaRepartoConfirmacion 
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
 import { Field, ErrorText, inputClass, selectClass } from './FormField'
 import { EstadoBadge } from './EstadoBadge'
+import { useRegistrarPagoProveedorV4, useVentasParaCompensar, useVinculoProveedor } from '../../lib/compensacion'
+import { maximoCompensable, montoCompensacion, SeccionCompensacion } from './SeccionCompensacion'
 
 type Props = {
   supabase: SupabaseClient
@@ -95,15 +97,37 @@ export function PagarProveedorModal({
   const variosMedios = origen === 'general'
   const mutationV2 = useRegistrarPagoProveedorV2(supabase)
   const mutationV3 = useRegistrarPagoProveedorV3(supabase)
-  const guardando = mutationV2.isPending || mutationV3.isPending
+  const mutationV4 = useRegistrarPagoProveedorV4(supabase)
+  const guardando = mutationV2.isPending || mutationV3.isPending || mutationV4.isPending
+
+  // docs/76: compensación con la cuenta corriente del cliente vinculado (solo Gestión).
+  const vinculoQ = useVinculoProveedor(supabase, proveedorId, variosMedios)
+  const vinculo = vinculoQ.data ?? null
+  const ventasCompQ = useVentasParaCompensar(supabase, vinculo?.clienteId ?? null)
+  const candidatosComp = useMemo(() => ventasCompQ.data ?? [], [ventasCompQ.data])
+  const [compElegidos, setCompElegidos] = useState<Set<string> | null>(null)
+  const elegidosComp = useMemo(() => compElegidos ?? new Set(candidatosComp.map((c) => c.id)), [compElegidos, candidatosComp])
+  const [compMonto, setCompMonto] = useState('')
+  const compNum = montoCompensacion(compMonto)
+  const compValido = Number.isFinite(compNum) ? compNum : 0
+  const maxComp = maximoCompensable(candidatosComp, elegidosComp, aPagar)
+  const compExcede = Math.round(compValido * 100) > Math.round(maxComp * 100)
+  // Al compensar, el total en plata baja a lo que falta (se puede volver a cambiar a mano).
+  function cambiarCompensacion(valor: string) {
+    setDirty(true)
+    setCompMonto(valor)
+    const n = montoCompensacion(valor)
+    if (Number.isFinite(n)) setMonto(montoTexto(Math.max(aPagar - n, 0)))
+  }
+
   const { medios, cambiar: cambiarMedios } = useMediosPago(monto)
   const montoNum = monto.trim() === '' ? NaN : Number(monto)
   // docs/71: ajuste por redondeo con signo. Lo que cancela el pago = plata + ajuste (no es plata).
   const [ajuste, setAjuste] = useState('')
   const ajusteNum = ajusteRedondeoNumero(ajuste)
-  const soloCredito = hayNotas && montoNum === 0
-  // Sin plata: solo NC, o un ajuste solo (centavos que quedaron). No hay medios ni egreso.
-  const sinPlata = montoNum === 0 && (hayNotas || ajusteNum > 0)
+  const soloCredito = hayNotas && montoNum === 0 && compValido === 0
+  // Sin plata: solo NC, un ajuste solo (centavos que quedaron) o solo compensación. No hay medios ni egreso.
+  const sinPlata = montoNum === 0 && (hayNotas || ajusteNum > 0 || compValido > 0)
   // Con varios medios no se guarda hasta que sumen el total del pago.
   const mediosNoCierran =
     variosMedios && !sinPlata && Number.isFinite(montoNum) && diferenciaMedios(montoNum, medios).estado !== 'cierra'
@@ -114,10 +138,12 @@ export function PagarProveedorModal({
         comprobantes,
         facturaIds,
         notaCreditoIds,
-        monto: Number.isFinite(montoNum) ? montoNum : 0,
+        // docs/76: la compensación cancela primero, más viejos primero, igual que la plata: el
+        // reparto por comprobante es el mismo que con plata + compensación juntas.
+        monto: (Number.isFinite(montoNum) ? montoNum : 0) + compValido,
         ajuste: ajusteNum,
       }),
-    [comprobantes, facturaIds, notaCreditoIds, montoNum, ajusteNum],
+    [comprobantes, facturaIds, notaCreditoIds, montoNum, ajusteNum, compValido],
   )
   // Con varios medios la plata que sale es lo que suman los medios (los cheques), no el "Total del
   // pago" escrito a mano: el ajuste se calcula contra esa suma, y "Ajustar la diferencia" además
@@ -128,7 +154,7 @@ export function PagarProveedorModal({
   const plata = plataPorMedios ? sumaMedios : montoNum
   const totalDistintoDeMedios =
     plataPorMedios && (!Number.isFinite(montoNum) || Math.round(montoNum * 100) !== Math.round(sumaMedios * 100))
-  const diferencia = diferenciaParaAjuste(aPagar, plata)
+  const diferencia = diferenciaParaAjuste(aPagar, (Number.isFinite(plata) ? plata : 0) + compValido)
   // docs/69: el sobrante (a cuenta) cancela primero el saldo inicial, como la vista de la base.
   const cancelaSaldoInicial = Math.min(Math.round(reparto.aCuenta * 100), Math.round(Math.max(saldoInicialPendiente, 0) * 100)) / 100
   const quedaACuenta = (Math.round(reparto.aCuenta * 100) - Math.round(cancelaSaldoInicial * 100)) / 100
@@ -165,10 +191,14 @@ export function PagarProveedorModal({
 
     const invalido = ajuste === MONTO_INVALIDO
       ? 'Revisá el ajuste por redondeo: no es un monto válido.'
+      : !Number.isFinite(compNum)
+      ? 'Revisá el monto a compensar: no es un monto válido.'
+      : compExcede
+      ? `No se puede compensar más de ${formatCurrency(maxComp)}.`
       : variosMedios
       ? !Number.isFinite(montoNum) || montoNum < 0
         ? 'Ingresá un monto válido.'
-        : montoNum === 0 && !hayNotas && ajusteNum <= 0
+        : montoNum === 0 && !hayNotas && ajusteNum <= 0 && compValido <= 0
           ? 'Ingresá un monto mayor a cero.'
           : sinPlata
             ? null
@@ -199,7 +229,22 @@ export function PagarProveedorModal({
   async function guardar() {
     setError(null)
     try {
-      if (variosMedios) {
+      if (variosMedios && compValido > 0) {
+        // docs/76: compensación + plata en una sola transacción.
+        await mutationV4.mutateAsync({
+          proveedorId,
+          clienteId: vinculo?.clienteId ?? null,
+          monto: montoNum,
+          medios: sinPlata ? [] : medios,
+          facturaIds,
+          notaCreditoIds,
+          origen,
+          fecha,
+          nota,
+          ajusteRedondeo: ajusteNum,
+          compensacion: { monto: compValido, ventaIds: [...elegidosComp] },
+        })
+      } else if (variosMedios) {
         await mutationV3.mutateAsync({
           proveedorId,
           monto: montoNum,
@@ -259,10 +304,18 @@ export function PagarProveedorModal({
           <button
             type="submit"
             form={formId}
-            disabled={guardando || Boolean(reparto.error) || mediosNoCierran}
+            disabled={guardando || Boolean(reparto.error) || mediosNoCierran || compExcede}
             className="rounded bg-accent px-4 py-3 font-sans text-label-bold text-white transition hover:bg-accent-dark disabled:opacity-60"
           >
-            {guardando ? 'Guardando...' : soloCredito ? 'Aplicar crédito' : sinPlata ? 'Registrar ajuste' : 'Registrar pago'}
+            {guardando
+              ? 'Guardando...'
+              : soloCredito
+                ? 'Aplicar crédito'
+                : sinPlata && compValido > 0
+                  ? 'Registrar compensación'
+                  : sinPlata
+                    ? 'Registrar ajuste'
+                    : 'Registrar pago'}
           </button>
         </div>
       }
@@ -307,9 +360,27 @@ export function PagarProveedorModal({
           </p>
         )}
 
+        {vinculo && (
+          <SeccionCompensacion
+            titulo={`Compensar con la cuenta corriente de ${vinculo.clienteNombre} (cliente)`}
+            candidatos={candidatosComp}
+            cargando={ventasCompQ.isPending}
+            elegidos={elegidosComp}
+            onElegidos={(ids) => {
+              setDirty(true)
+              setCompElegidos(ids)
+            }}
+            monto={compMonto}
+            onMonto={cambiarCompensacion}
+            tope={aPagar}
+            topeLabel="a pagar"
+            vacio={`${vinculo.clienteNombre} no debe nada en su cuenta corriente.`}
+          />
+        )}
+
         <div className="grid grid-cols-2 gap-stack-sm">
           <Field
-            label={variosMedios ? 'Total del pago' : 'Monto'}
+            label={variosMedios ? (compValido > 0 ? 'Total en plata' : 'Total del pago') : 'Monto'}
             hint={conSeleccion ? `A pagar: ${formatCurrency(aPagar)} — si pagás más, lo que sobre queda a cuenta` : undefined}
           >
             <MontoInput
@@ -341,7 +412,9 @@ export function PagarProveedorModal({
           <p className="rounded bg-badge-green-bg px-4 py-3 font-sans text-body-md text-badge-green-text">
             {soloCredito
               ? 'Se aplica solo crédito de notas de crédito — no sale plata ni se registra un egreso.'
-              : 'Ajuste por redondeo sin plata — no sale plata ni se registra un egreso.'}
+              : compValido > 0
+                ? 'Solo compensación — no sale plata ni se registra un egreso.'
+                : 'Ajuste por redondeo sin plata — no sale plata ni se registra un egreso.'}
           </p>
         ) : variosMedios ? (
           <MediosPagoEditor medios={medios} onChange={cambiarMedios} total={montoNum} fechaPago={fecha} conResumen={false} />
@@ -507,16 +580,33 @@ export function PagarProveedorModal({
 
       {confirmar && (
         <ConfirmarPagoDialog
-          titulo={soloCredito ? 'Confirmar aplicación de crédito' : sinPlata ? 'Confirmar ajuste' : 'Confirmar pago'}
+          titulo={
+            soloCredito
+              ? 'Confirmar aplicación de crédito'
+              : sinPlata && compValido > 0
+                ? 'Confirmar compensación'
+                : sinPlata
+                  ? 'Confirmar ajuste'
+                  : 'Confirmar pago'
+          }
           confirmLabel={sinPlata ? 'Confirmar' : 'Confirmar pago'}
           titularLabel="Proveedor"
           titular={proveedorNombre}
-          total={montoNum}
+          total={(Number.isFinite(montoNum) ? montoNum : 0) + compValido}
           ajuste={ajusteNum}
           fecha={fecha}
           origen={CAJA_ORIGEN_LABEL[origen]}
-          medios={
-            sinPlata
+          medios={[
+            ...(compValido > 0 && vinculo
+              ? [
+                  {
+                    etiqueta: `Compensación con la cuenta de ${vinculo.clienteNombre}`,
+                    monto: compValido,
+                    detalle: 'No es plata: no sale de la caja',
+                  },
+                ]
+              : []),
+            ...(sinPlata
               ? []
               : variosMedios
                 ? mediosParaConfirmar(medios, (m) => FORMA_PAGO_EGRESO_LABEL[m])
@@ -530,8 +620,8 @@ export function PagarProveedorModal({
                             .join(' · ') || undefined
                         : undefined,
                     },
-                  ]
-          }
+                  ]),
+          ]}
           reparto={[
             ...filasPreview.map<FilaRepartoConfirmacion>(({ comprobante, nc, pago, saldoFinal }) => ({
               etiqueta: etiquetaComprobanteCompra(comprobante),

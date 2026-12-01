@@ -28,6 +28,10 @@ import { Field, inputClass } from './FormField'
 import { EstadoBadge } from './EstadoBadge'
 import { RowActionsMenu, type RowActionsMenuItem } from './RowActionsMenu'
 import { CobrarClienteModal } from './CobrarClienteModal'
+import { useVinculoCliente } from '../../lib/compensacion'
+import { LiquidarSueldoModal } from './LiquidarSueldoModal'
+import { RevertirCompensacionModal } from './RevertirCompensacionModal'
+import { VincularProveedorModal } from './VincularProveedorModal'
 import { AplicarACuentaModalBase, destinoAplicacion } from './AplicarACuentaModal'
 import type { ComprobanteModalProps } from './ComprobanteModal'
 import {
@@ -50,6 +54,9 @@ type Props = {
   ComprobanteModal: ComponentType<ComprobanteModalProps>
   // docs/68 fase 3: Gestión (admin) revisa, finaliza y reabre los comprobantes internos.
   permitirRevisarInternas?: boolean
+  // docs/76 (Gestión, admin): vincular con un proveedor, compensar, Liquidar sueldo.
+  permitirCompensar?: boolean
+  onVerProveedor?: (proveedorId: string) => void
 }
 
 type TabId = 'pendientes' | 'cobrados' | 'todos' | 'cobros' | 'mensual'
@@ -86,12 +93,26 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 // pero para cobrar. Comprobantes con saldo y estado, selección de uno o varios para cobrar, cobros
 // con varios medios y lo que cubrió cada uno, cobros a cuenta. Las ventas internas (dueñas y
 // empleados) se ven pero no se cobran: se finalizan en Gestión.
-export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, ComprobanteModal, permitirRevisarInternas = false }: Props) {
+export function ClienteCuentaCorriente({
+  supabase,
+  clienteId,
+  origen,
+  onVolver,
+  ComprobanteModal,
+  permitirRevisarInternas = false,
+  permitirCompensar = false,
+  onVerProveedor,
+}: Props) {
   const clienteQ = useCliente(supabase, clienteId)
   const comprobantesQ = useComprobantesCliente(supabase, clienteId)
   const cobrosQ = useCobrosCliente(supabase, clienteId)
   const aCuentaQ = useCobrosACuenta(supabase, clienteId)
   const aplicarMutation = useAplicarCobrosACuenta(supabase)
+  const vinculoQ = useVinculoCliente(supabase, clienteId, permitirCompensar)
+  const vinculo = permitirCompensar ? (vinculoQ.data ?? null) : null
+  const [vincular, setVincular] = useState(false)
+  const [liquidar, setLiquidar] = useState(false)
+  const [revertirComp, setRevertirComp] = useState<{ id: string; monto: number } | null>(null)
 
   const cliente = clienteQ.data
   const comprobantes = useMemo(() => comprobantesQ.data ?? [], [comprobantesQ.data])
@@ -171,7 +192,7 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
   const pendientes = comprobantes.filter(esCobrable)
   const aCuenta = aCuentaQ.data?.total ?? 0
   const ofrecerAplicar = aCuenta > 0 && pendientes.length > 0
-  const ultimoCobro = cobros.find((p) => Number(p.monto) > 0 && !p.revierte_pago_cliente_id && !p.revertido)
+  const ultimoCobro = cobros.find((p) => Number(p.monto) > 0 && !p.revierte_pago_cliente_id && !p.revertido && !p.compensacion_id)
   // D11: por fecha de finalización (mes argentino).
   const mesActual = `${hoyAR().slice(0, 7)}-01`
   const mesAnterior = (() => {
@@ -341,7 +362,28 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
         { label: 'Contacto', valor: [cliente.celular, cliente.mail].filter(Boolean).join(' · ') || '—' },
         { label: 'IVA', valor: CONDICION_IVA_LABEL[cliente.condicion_iva] },
         ...(cliente.tipo === 'interno' ? [{ label: 'Cuenta', valor: 'Interna (dueña o empleado)' }] : []),
+        ...(permitirCompensar && !vinculoQ.isPending
+          ? [
+              {
+                label: esInterno ? 'Cuenta de sueldo' : 'Proveedor vinculado',
+                valor: vinculo ? (
+                  onVerProveedor ? (
+                    <button type="button" onClick={() => onVerProveedor(vinculo.proveedorId)} className="rounded text-accent-dark hover:underline">
+                      {vinculo.proveedorNombre}
+                    </button>
+                  ) : (
+                    vinculo.proveedorNombre
+                  )
+                ) : (
+                  <button type="button" onClick={() => setVincular(true)} className="rounded text-accent-dark hover:underline">
+                    {esInterno ? 'Crear cuenta de sueldo' : 'Vincular con un proveedor'}
+                  </button>
+                ),
+              },
+            ]
+          : []),
       ]}
+      accionSecundaria={permitirCompensar && esInterno && vinculo ? { label: 'Liquidar sueldo', onClick: () => setLiquidar(true) } : null}
       accionPrincipal={{
         label: 'Registrar cobro',
         onClick: () => setCobro({ ventaIds: [] }),
@@ -349,7 +391,7 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
           Number(cliente.saldo_cobrable) > 0
             ? undefined
             : consumoInterno > 0
-              ? 'Solo tiene consumo interno: no se cobra, se finaliza en Gestión.'
+              ? 'Solo tiene consumo interno: se descuenta del sueldo (Liquidar sueldo) o se finaliza en Gestión.'
               : 'No tiene saldo a cobrar.',
       }}
       conSeleccion={seleccion.size > 0}
@@ -459,7 +501,13 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
         tab === 'mensual' ? (
           <TablaMensual meses={meses} cargando={mensualQ.isPending} />
         ) : tab === 'cobros' ? (
-          <TablaCobros cobros={cobrosVisibles} porId={porId} aCuentaPorPago={aCuentaQ.data?.porPago} cargando={cobrosQ.isPending || aCuentaQ.isPending} />
+          <TablaCobros
+            cobros={cobrosVisibles}
+            porId={porId}
+            aCuentaPorPago={aCuentaQ.data?.porPago}
+            cargando={cobrosQ.isPending || aCuentaQ.isPending}
+            onRevertirCompensacion={permitirCompensar ? (id, monto) => setRevertirComp({ id, monto }) : undefined}
+          />
         ) : (
           <TablaComprobantes
             filaInicial={
@@ -530,6 +578,7 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
             setCobro(null)
             setSeleccion(new Set())
             setAviso(
+              (Number(r.compensado ?? 0) > 0 ? `Compensado: ${formatCurrency(Number(r.compensado))}. ` : '') +
               `Cobro registrado: ${formatCurrency(Number(r.monto))}` +
                 (Number(r.ajuste_redondeo ?? 0) !== 0 ? ` (ajuste ${formatAjuste(Number(r.ajuste_redondeo))})` : '') +
                 '.' +
@@ -566,6 +615,52 @@ export function ClienteCuentaCorriente({ supabase, clienteId, origen, onVolver, 
             )
           }}
           onClose={() => setAplicar(null)}
+        />
+      )}
+
+      {vincular && (
+        <VincularProveedorModal
+          supabase={supabase}
+          cliente={{ id: clienteId, nombre, cuit: cliente.cuit, tipo: cliente.tipo }}
+          onClose={() => setVincular(false)}
+          onVinculado={() => {
+            setVincular(false)
+            setAviso(esInterno ? 'Cuenta de sueldo creada: ya se puede liquidar el sueldo.' : 'Cliente vinculado con el proveedor.')
+          }}
+        />
+      )}
+
+      {liquidar && vinculo && (
+        <LiquidarSueldoModal
+          supabase={supabase}
+          proveedorId={vinculo.proveedorId}
+          proveedorNombre={vinculo.proveedorNombre}
+          clienteId={clienteId}
+          onClose={() => setLiquidar(false)}
+          onLiquidado={(r) => {
+            setLiquidar(false)
+            setAviso(
+              `${r.numero}: ${formatCurrency(Number(r.monto))}.` +
+                (Number(r.compensado) > 0 ? ` Descontado de la cuenta: ${formatCurrency(Number(r.compensado))}.` : '') +
+                (Number(r.pagado) > 0 ? ` Pagado: ${formatCurrency(Number(r.pagado))}.` : '') +
+                (Number(r.pendiente) > 0 ? ` Queda pendiente: ${formatCurrency(Number(r.pendiente))}.` : ''),
+            )
+          }}
+        />
+      )}
+
+      {revertirComp && (
+        <RevertirCompensacionModal
+          supabase={supabase}
+          compensacionId={revertirComp.id}
+          monto={revertirComp.monto}
+          clienteId={clienteId}
+          proveedorId={vinculo?.proveedorId}
+          onClose={() => setRevertirComp(null)}
+          onRevertida={() => {
+            setRevertirComp(null)
+            setAviso('Compensación revertida.')
+          }}
         />
       )}
 
@@ -655,11 +750,13 @@ function TablaCobros({
   porId,
   aCuentaPorPago,
   cargando,
+  onRevertirCompensacion,
 }: {
   cobros: CobroClienteConDetalle[]
   porId: Map<string, VentaCuentaCorrienteSaldo>
   aCuentaPorPago: Map<string, number> | undefined
   cargando: boolean
+  onRevertirCompensacion?: (compensacionId: string, monto: number) => void // docs/76
 }) {
   return (
     <table className="w-full table-fixed text-left font-sans text-table-row max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
@@ -710,7 +807,12 @@ function TablaCobros({
                 )}
               </td>
               <td className="px-3 py-3 text-ink [overflow-wrap:anywhere]">
-                {p.forma_pago === null ? (
+                {p.compensacion_id ? (
+                  <>
+                    Compensación
+                    <span className="block text-ink-soft">con su cuenta de proveedor</span>
+                  </>
+                ) : p.forma_pago === null ? (
                   AJUSTE_REDONDEO_LABEL
                 ) : p.medios.length > 1 ? (
                   <ul className="flex flex-col gap-0.5">
@@ -730,7 +832,9 @@ function TablaCobros({
               </td>
               <td className="px-3 py-3 [overflow-wrap:anywhere]">
                 {esReversion ? (
-                  <span className="text-ink-soft">Reversión de un cobro (Historial)</span>
+                  <span className="text-ink-soft">
+                    {p.compensacion_id ? 'Reversión de una compensación' : 'Reversión de un cobro (Historial)'}
+                  </span>
                 ) : (
                   <ul className="flex flex-col gap-0.5">
                     {p.revertido && (
@@ -752,6 +856,17 @@ function TablaCobros({
                       </li>
                     )}
                     {p.nota && <li className="text-ink-soft">“{p.nota}”</li>}
+                    {p.compensacion_id && !p.revertido && onRevertirCompensacion && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => onRevertirCompensacion(p.compensacion_id!, monto)}
+                          className="rounded font-sans text-label-bold text-error hover:underline"
+                        >
+                          Revertir compensación
+                        </button>
+                      </li>
+                    )}
                   </ul>
                 )}
               </td>

@@ -23,6 +23,8 @@ import { ConfirmarPagoDialog, mediosParaConfirmar, type FilaRepartoConfirmacion 
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
 import { Field, ErrorText, inputClass } from './FormField'
 import { EstadoBadge } from './EstadoBadge'
+import { useFacturasParaCompensar, useRegistrarCobroClienteV2, useVinculoCliente } from '../../lib/compensacion'
+import { maximoCompensable, montoCompensacion, SeccionCompensacion } from './SeccionCompensacion'
 
 type Props = {
   supabase: SupabaseClient
@@ -75,24 +77,54 @@ export function CobrarClienteModal({
   const formId = useId()
   const avisoId = useId()
 
-  const mutation = useRegistrarCobroCliente(supabase)
+  const mutationV1 = useRegistrarCobroCliente(supabase)
+  const mutationV2 = useRegistrarCobroClienteV2(supabase)
+  const guardando = mutationV1.isPending || mutationV2.isPending
+
+  // docs/76: compensación con la cuenta del proveedor vinculado (solo Gestión).
+  const vinculoQ = useVinculoCliente(supabase, cliente.id, origen === 'general')
+  const vinculo = vinculoQ.data ?? null
+  const facturasCompQ = useFacturasParaCompensar(supabase, vinculo?.proveedorId ?? null)
+  const candidatosComp = useMemo(() => facturasCompQ.data ?? [], [facturasCompQ.data])
+  const [compElegidos, setCompElegidos] = useState<Set<string> | null>(null)
+  const elegidosComp = useMemo(() => compElegidos ?? new Set(candidatosComp.map((c) => c.id)), [compElegidos, candidatosComp])
+  const [compMonto, setCompMonto] = useState('')
+  const compNum = montoCompensacion(compMonto)
+  const compValido = Number.isFinite(compNum) ? compNum : 0
+  const topeComp = Math.min(aCobrar, maximo)
+  const maxComp = maximoCompensable(candidatosComp, elegidosComp, topeComp)
+  const compExcede = Math.round(compValido * 100) > Math.round(maxComp * 100)
+  function cambiarCompensacion(valor: string) {
+    setDirty(true)
+    setCompMonto(valor)
+    const n = montoCompensacion(valor)
+    if (Number.isFinite(n)) setMonto(montoTexto(Math.max(topeComp - n, 0)))
+  }
+
   const { medios, cambiar: cambiarMedios } = useMediosPago<FormaPagoCobro>(monto, 'efectivo')
   const montoNum = monto.trim() === '' ? NaN : Number(monto)
   // docs/71: ajuste por redondeo (no es plata, no entra a la caja). Lo que cancela = plata + ajuste.
   const [ajuste, setAjuste] = useState('')
   const ajusteNum = ajusteRedondeoNumero(ajuste)
-  const sinPlata = montoNum === 0 && ajusteNum > 0
+  const sinPlata = montoNum === 0 && (ajusteNum > 0 || compValido > 0)
   const mediosNoCierran = !sinPlata && Number.isFinite(montoNum) && diferenciaMedios(montoNum, medios).estado !== 'cierra'
   const superaMaximo =
-    Number.isFinite(montoNum) && Math.round(montoNum * 100) + Math.round(ajusteNum * 100) > Math.round(maximo * 100)
+    Number.isFinite(montoNum) &&
+    Math.round(montoNum * 100) + Math.round(ajusteNum * 100) + Math.round(compValido * 100) > Math.round(maximo * 100)
 
   const reparto = useMemo(
     () =>
-      simularRepartoCobro({ ventas: comprobantes, ventaIds, monto: Number.isFinite(montoNum) ? montoNum : 0, ajuste: ajusteNum }),
-    [comprobantes, ventaIds, montoNum, ajusteNum],
+      simularRepartoCobro({
+        ventas: comprobantes,
+        ventaIds,
+        // docs/76: compensación + plata se reparten igual (más viejas primero).
+        monto: (Number.isFinite(montoNum) ? montoNum : 0) + compValido,
+        ajuste: ajusteNum,
+      }),
+    [comprobantes, ventaIds, montoNum, ajusteNum, compValido],
   )
   const errorAjuste = ajusteNum !== 0 ? reparto.error : null
-  const diferencia = diferenciaParaAjuste(Math.min(aCobrar, maximo), montoNum)
+  const diferencia = diferenciaParaAjuste(topeComp, (Number.isFinite(montoNum) ? montoNum : 0) + compValido)
   const filasPreview = useMemo(
     () =>
       reparto.aplicaciones.map((a) => ({
@@ -115,6 +147,10 @@ export function CobrarClienteModal({
     const invalido =
       ajuste === MONTO_INVALIDO
         ? 'Revisá el ajuste por redondeo: no es un monto válido.'
+        : !Number.isFinite(compNum)
+        ? 'Revisá el monto a compensar: no es un monto válido.'
+        : compExcede
+        ? `No se puede compensar más de ${formatCurrency(maxComp)}.`
         : !Number.isFinite(montoNum) || montoNum < 0 || (montoNum === 0 && !sinPlata)
           ? 'Ingresá un monto mayor a cero.'
           : superaMaximo
@@ -138,7 +174,33 @@ export function CobrarClienteModal({
   async function guardar() {
     setError(null)
     try {
-      const resultado = await mutation.mutateAsync({
+      if (compValido > 0) {
+        // docs/76: compensación + cobro en una sola transacción.
+        const r = await mutationV2.mutateAsync({
+          clienteId: cliente.id,
+          proveedorId: vinculo?.proveedorId ?? null,
+          monto: montoNum,
+          medios: sinPlata ? [] : medios,
+          ventaIds,
+          origen,
+          fecha,
+          nota,
+          ajusteRedondeo: ajusteNum,
+          compensacion: { monto: compValido, facturaIds: [...elegidosComp] },
+        })
+        const cobro = r.cobro as RegistrarCobroClienteResultado | null
+        onCobrado({
+          pago_id: cobro?.pago_id ?? '',
+          monto: Number(cobro?.monto ?? 0),
+          ajuste_redondeo: Number(cobro?.ajuste_redondeo ?? 0),
+          aplicado: Number(cobro?.aplicado ?? 0) + compValido,
+          a_cuenta: Number(cobro?.a_cuenta ?? 0),
+          aplicaciones: cobro?.aplicaciones ?? [],
+          compensado: compValido,
+        })
+        return
+      }
+      const resultado = await mutationV1.mutateAsync({
         clienteId: cliente.id,
         monto: montoNum,
         medios: sinPlata ? [] : medios,
@@ -174,10 +236,16 @@ export function CobrarClienteModal({
           <button
             type="submit"
             form={formId}
-            disabled={mutation.isPending || mediosNoCierran || superaMaximo || Boolean(errorAjuste)}
+            disabled={guardando || mediosNoCierran || superaMaximo || Boolean(errorAjuste) || compExcede}
             className="rounded bg-accent px-4 py-3 font-sans text-label-bold text-white transition hover:bg-accent-dark disabled:opacity-60"
           >
-            {mutation.isPending ? 'Guardando...' : sinPlata ? 'Registrar ajuste' : 'Registrar cobro'}
+            {guardando
+              ? 'Guardando...'
+              : sinPlata && compValido > 0
+                ? 'Registrar compensación'
+                : sinPlata
+                  ? 'Registrar ajuste'
+                  : 'Registrar cobro'}
           </button>
         </div>
       }
@@ -222,9 +290,27 @@ export function CobrarClienteModal({
           </p>
         )}
 
+        {vinculo && (
+          <SeccionCompensacion
+            titulo={`Compensar con la cuenta de ${vinculo.proveedorNombre} (proveedor)`}
+            candidatos={candidatosComp}
+            cargando={facturasCompQ.isPending}
+            elegidos={elegidosComp}
+            onElegidos={(ids) => {
+              setDirty(true)
+              setCompElegidos(ids)
+            }}
+            monto={compMonto}
+            onMonto={cambiarCompensacion}
+            tope={topeComp}
+            topeLabel="a cobrar"
+            vacio={`No hay comprobantes pendientes de ${vinculo.proveedorNombre} para compensar.`}
+          />
+        )}
+
         <div className="grid grid-cols-2 gap-stack-sm">
           <Field
-            label="Total del cobro"
+            label={compValido > 0 ? 'Total en plata' : 'Total del cobro'}
             hint={
               conSeleccion
                 ? `A cobrar: ${formatCurrency(aCobrar)} — si cobrás más, lo que sobre queda a cuenta (máx. ${formatCurrency(maximo)})`
@@ -266,7 +352,9 @@ export function CobrarClienteModal({
 
         {sinPlata ? (
           <p className="rounded bg-badge-green-bg px-4 py-3 font-sans text-body-md text-badge-green-text">
-            Ajuste por redondeo sin plata — no entra plata ni se suma al cierre de caja.
+            {compValido > 0
+              ? 'Solo compensación — no entra plata ni se suma al cierre de caja.'
+              : 'Ajuste por redondeo sin plata — no entra plata ni se suma al cierre de caja.'}
           </p>
         ) : (
           <MediosPagoEditor<FormaPagoCobro>
@@ -356,15 +444,20 @@ export function CobrarClienteModal({
 
       {confirmar && (
         <ConfirmarPagoDialog
-          titulo={sinPlata ? 'Confirmar ajuste' : 'Confirmar cobro'}
+          titulo={sinPlata && compValido > 0 ? 'Confirmar compensación' : sinPlata ? 'Confirmar ajuste' : 'Confirmar cobro'}
           confirmLabel={sinPlata ? 'Confirmar' : 'Confirmar cobro'}
           titularLabel="Cliente"
           titular={nombreCliente(cliente)}
-          total={montoNum}
+          total={(Number.isFinite(montoNum) ? montoNum : 0) + compValido}
           ajuste={ajusteNum}
           fecha={origen === 'general' ? fecha : fechaHoyISO()}
           origen={CAJA_ORIGEN_LABEL[origen]}
-          medios={sinPlata ? [] : mediosParaConfirmar(medios, (m) => FORMA_PAGO_LABEL[m])}
+          medios={[
+            ...(compValido > 0 && vinculo
+              ? [{ etiqueta: `Compensación con la cuenta de ${vinculo.proveedorNombre} (proveedor)`, monto: compValido, detalle: 'No es plata: no entra a la caja' }]
+              : []),
+            ...(sinPlata ? [] : mediosParaConfirmar(medios, (m) => FORMA_PAGO_LABEL[m])),
+          ]}
           reparto={[
             ...filasPreview.map<FilaRepartoConfirmacion>(({ venta, aplica, saldoFinal }) => ({
               etiqueta: etiquetaVenta(venta),
@@ -374,7 +467,7 @@ export function CobrarClienteModal({
             ...(reparto.aCuenta > 0 ? [{ etiqueta: 'Queda a cuenta del cliente', aplica: reparto.aCuenta }] : []),
           ]}
           nota={nota.trim() || undefined}
-          confirmando={mutation.isPending}
+          confirmando={guardando}
           onVolver={() => setConfirmar(false)}
           onConfirmar={() => void guardar()}
         />

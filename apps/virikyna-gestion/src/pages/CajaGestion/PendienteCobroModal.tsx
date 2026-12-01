@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye } from 'lucide-react'
+import { Eye, Wallet } from 'lucide-react'
 import type { ClienteSaldo } from '@virikyna/shared'
 import { formatCurrency, friendlyError } from '@virikyna/shared'
 import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../../components/Modal'
+import { CobrarDesdeCaja } from './PagarCobrarDesdeCaja'
 
 type Props = {
   onClose: () => void
+  onChanged?: () => void // docs/76: avisa a Resumen Cuentas para refrescar el total de la card
 }
 
 // Listado de clientes con saldo de cuenta corriente pendiente, abierto desde la card "Pendiente
 // de cobro" de Resumen Cuentas. El detalle y el cobro están en la cuenta corriente del cliente
 // (/clientes/:id, docs/68): el ojo cierra este modal y lleva ahí.
-export function PendienteCobroModal({ onClose }: Props) {
+export function PendienteCobroModal({ onClose, onChanged }: Props) {
   const [clientes, setClientes] = useState<ClienteSaldo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+  const [cobrar, setCobrar] = useState<ClienteSaldo | null>(null)
+  const [aviso, setAviso] = useState('')
 
   async function cargar() {
     setLoading(true)
@@ -46,7 +50,16 @@ export function PendienteCobroModal({ onClose }: Props) {
   return (
     <Modal title="Pendiente de cobro" onClose={onClose} dialogo={{ onEscape: onClose }} widthClassName="max-w-[560px]">
       <div className="flex flex-col gap-stack-md">
-        <p className="font-sans text-body-md text-ink-soft">Clientes con cuenta corriente pendiente, de mayor a menor.</p>
+        <p className="font-sans text-body-md text-ink-soft">
+          Clientes con cuenta corriente pendiente, de mayor a menor. <strong className="font-semibold">Cobrar</strong> registra un cobro
+          de una o varias ventas (más viejas primero). El consumo interno se descuenta del sueldo desde la ficha.
+        </p>
+
+        {aviso && (
+          <p role="status" className="rounded bg-badge-green-bg px-4 py-3 font-sans text-body-md text-badge-green-text">
+            {aviso}
+          </p>
+        )}
 
         {error && <p className="rounded bg-error/10 px-4 py-3 font-sans text-body-md text-error">{error}</p>}
 
@@ -78,7 +91,21 @@ export function PendienteCobroModal({ onClose }: Props) {
                 <tr key={c.id} className="border-b border-line last:border-0">
                   <td className="px-3 py-2 text-ink">{c.razon_social ?? c.nombre_fantasia}</td>
                   <td className="px-3 py-2 text-right text-error">{formatCurrency(c.saldo_actual)}</td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
+                    {Number(c.saldo_cobrable) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAviso('')
+                          setCobrar(c)
+                        }}
+                        title="Cobrar"
+                        aria-label={`Cobrar a ${c.razon_social ?? c.nombre_fantasia}`}
+                        className="rounded px-3 py-1.5 text-accent-dark hover:bg-accent-light"
+                      >
+                        <Wallet size={18} strokeWidth={1.5} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -99,6 +126,18 @@ export function PendienteCobroModal({ onClose }: Props) {
         </div>
       </div>
 
+      {cobrar && (
+        <CobrarDesdeCaja
+          clienteId={cobrar.id}
+          onClose={() => setCobrar(null)}
+          onCobrado={() => {
+            setAviso(`Cobro a ${cobrar.razon_social ?? cobrar.nombre_fantasia} registrado.`)
+            setCobrar(null)
+            cargar()
+            onChanged?.()
+          }}
+        />
+      )}
     </Modal>
   )
 }

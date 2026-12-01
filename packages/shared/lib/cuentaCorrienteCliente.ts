@@ -180,6 +180,7 @@ export type RegistrarCobroClienteResultado = {
   aplicado: number
   a_cuenta: number
   aplicaciones: { id: string; venta_id: string; monto: number }[]
+  compensado?: number // docs/76: parte cancelada por compensación (solo pantalla; no viene del RPC v1)
 }
 
 // Único punto de llamada a `registrar_cobro_cliente`.

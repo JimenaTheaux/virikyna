@@ -34,6 +34,7 @@ export const TIPO_MOVIMIENTO_CUENTA_LABEL: Record<TipoMovimientoCuenta, string> 
   cierre_z: 'Cierre Z',
   transferencia_interna: 'Transferencia entre cuentas',
   retiro: 'Retiro de efectivo',
+  sueldo: 'Sueldo', // docs/76
 }
 
 // diferencia = efectivo_contado - efectivo_esperado (ver RPC cerrar_caja en docs/06_estructura_de_datos.md)
