@@ -1,5 +1,10 @@
 # Novedades de Virikyna Local
 
+## 0.16.0 — diciembre 2026
+
+- En el detalle de una **factura o remito de proveedor** aparece la columna **Dto.** con el descuento de cada ítem (por ejemplo, 15%). El subtotal ya viene con ese descuento restado: ahora se entiende por qué no da cantidad × precio. La columna solo aparece si algún ítem tiene descuento.
+- En los movimientos de cuentas, los pagos de sueldo que se registran desde Virikyna Gestión aparecen como **Sueldo**.
+
 ## 0.15.0 — noviembre 2026
 
 - El **pago a proveedor** también se puede minimizar: queda arriba como "Pago · proveedor", se va a otra pantalla (por ejemplo, a revisar una factura) y al volver está tal cual quedó. Hay uno por proveedor: si ya hay uno abierto, "Pagar" trae ese.
