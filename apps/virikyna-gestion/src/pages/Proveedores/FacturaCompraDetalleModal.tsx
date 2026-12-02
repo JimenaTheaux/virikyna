@@ -91,6 +91,9 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
   const nc = esNotaCredito(facturaActual)
   // docs/53: servicios no tiene cantidad (es 1) ni producto — no se ofrece vincular.
   const servicios = tipoCompraDe(facturaActual) === 'servicios'
+  // Columna "Dto." solo si algún ítem tiene descuento: el subtotal ya trae el % restado y sin la
+  // columna no se entiende por qué no da cantidad × precio.
+  const conDescuento = !servicios && items.some((it) => Number(it.descuento_porcentaje) > 0)
 
   // `silencioso`: al volver de minimizado (docs/73) se releen los datos sin pasar por "Cargando...",
   // así la tabla no se vacía y el scroll queda donde estaba.
@@ -289,13 +292,14 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
                   <th className="px-4 py-2">Descripción</th>
                   {!servicios && <th className="px-4 py-2 text-right">Cant.</th>}
                   <th className="px-4 py-2 text-right">{servicios ? 'Importe' : 'Precio unit.'}</th>
+                  {conDescuento && <th className="px-4 py-2 text-right">Dto.</th>}
                   <th className="px-4 py-2 text-right">Subtotal</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && (
                   <tr>
-                    <td className="px-4 py-4 text-ink-soft" colSpan={servicios ? 3 : 4}>
+                    <td className="px-4 py-4 text-ink-soft" colSpan={servicios ? 3 : conDescuento ? 5 : 4}>
                       Cargando...
                     </td>
                   </tr>
@@ -313,6 +317,13 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
                       <td className="px-4 py-2 text-right tabular-nums text-ink-soft">
                         {formatCurrency(it.precio_unitario_sin_iva)}
                       </td>
+                      {conDescuento && (
+                        <td className="px-4 py-2 text-right tabular-nums text-ink-soft">
+                          {Number(it.descuento_porcentaje) > 0
+                            ? `${Number(it.descuento_porcentaje).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`
+                            : '—'}
+                        </td>
+                      )}
                       <td className="px-4 py-2 text-right tabular-nums text-ink">{formatCurrency(it.precio_total_sin_iva)}</td>
                     </tr>
                   ))}
