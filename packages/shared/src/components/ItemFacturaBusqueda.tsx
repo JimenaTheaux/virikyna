@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Producto } from '../../types/database'
 import type { ItemFacturaCompraUI } from '../../lib/facturasCompra'
+import { SELECT_PRODUCTOS_INVENTARIO, type ProductoConRelaciones } from '../../lib/inventario'
 import { armarFiltroBusquedaProducto, codigoBarrasCoincide, resolverCodigoBarras } from '../../lib/productoBusqueda'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { DropdownFlotante } from './DropdownFlotante'
@@ -48,6 +49,10 @@ export type AvisoCodigo =
 
 type CampoBusqueda = 'codigo' | 'producto'
 
+// Producto abierto en edición desde la fila ("✎ Editar producto", o "Editar ese producto" del aviso
+// de código duplicado del alta). `nombreInicial`: lo escrito en la fila, para corregir el nombre.
+export type EdicionProductoFactura = { producto: ProductoConRelaciones; nombreInicial?: string }
+
 type Opciones = {
   supabase: SupabaseClient
   item: ItemFacturaCompraUI
@@ -68,6 +73,8 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
   const [creandoProducto, setCreandoProducto] = useState(false)
   const [crearInicial, setCrearInicial] = useState<{ nombre: string; codigoBarras?: string }>({ nombre: '' })
   const [avisoCodigo, setAvisoCodigo] = useState<AvisoCodigo | null>(null)
+  const [editando, setEditando] = useState<EdicionProductoFactura | null>(null)
+  const [errorEdicion, setErrorEdicion] = useState<string | null>(null)
   const [buscandoCodigo, setBuscandoCodigo] = useState(false)
   const queryDebounced = useDebouncedValue(query, 200)
   const codigoRef = useRef<HTMLInputElement>(null)
@@ -80,14 +87,17 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focoCodigo])
 
-  function seleccionarProducto(p: ProductoBusquedaItem) {
+  // `conservarPrecio`: tras editar el producto, el precio de la fila es el de la factura y no se pisa
+  // con el costo del inventario (que la factura todavía no actualizó).
+  function seleccionarProducto(p: ProductoBusquedaItem, conservarPrecio = false) {
+    const precioFila = conservarPrecio && item.precioUnitarioSinIva.trim() !== '' ? item.precioUnitarioSinIva : null
     onChange({
       productoId: p.id,
       descripcion: p.nombre,
       marca: p.marca ?? '',
       codigoBarras: p.codigo_barras ?? item.codigoBarras,
       // Sin costo (producto de la carga inicial, docs/34): precio unitario vacío para cargarlo.
-      precioUnitarioSinIva: p.costo === null ? '' : String(p.costo),
+      precioUnitarioSinIva: precioFila ?? (p.costo === null ? '' : String(p.costo)),
       // Elegir un producto (también "Usarlo igual" de un código inactivo) es la confirmación.
       productoInactivo: false,
       productoPrecio: {
@@ -231,22 +241,68 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
     if (data) seleccionarProducto(data as ProductoBusquedaItem)
   }
 
+  // Editar el producto vinculado sin salir de la factura. Se lee completo (el formulario de producto
+  // necesita proveedor y stock); al guardar, la fila se vuelve a leer del inventario.
+  async function abrirEditar(id: string, nombreInicial?: string) {
+    setErrorEdicion(null)
+    const { data, error } = await supabase.from('productos').select(SELECT_PRODUCTOS_INVENTARIO).eq('id', id).maybeSingle()
+    if (error || !data) {
+      setErrorEdicion('No se pudo abrir el producto. Probá de nuevo.')
+      return
+    }
+    setCampoActivo(null)
+    setEditando({ producto: data as unknown as ProductoConRelaciones, nombreInicial })
+  }
+
+  function editarVinculado() {
+    if (item.productoId) void abrirEditar(item.productoId)
+  }
+
+  // "Editar ese producto" desde el aviso de código duplicado del alta: cierra el alta y abre el
+  // existente con el nombre que se había escrito en la fila (la corrección que se quería hacer).
+  function editarDuplicado(id: string) {
+    const nombre = crearInicial.nombre.trim()
+    setCreandoProducto(false)
+    void abrirEditar(id, nombre || undefined)
+  }
+
+  function cerrarEditar() {
+    setEditando(null)
+  }
+
+  async function alEditar() {
+    const id = editando?.producto.id
+    setEditando(null)
+    if (!id) return
+    const { data } = await supabase.from('productos').select(SELECT_PRODUCTO_ITEM).eq('id', id).maybeSingle()
+    if (data) seleccionarProducto(data as ProductoBusquedaItem, true)
+  }
+
   function onKeyDownCodigo(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') setCampoActivo(null)
     // El lector manda Enter al terminar: nunca envía la factura (lo frena también el <form>); acá
-    // resuelve el código y, si lo encontró, pasa al ítem siguiente.
+    // resuelve el código y, si lo encontró, pasa al ítem siguiente. Vacío: pasa a "Producto".
     if (e.key === 'Enter') {
       e.preventDefault()
       const valor = e.currentTarget.value
+      if (!valor.trim()) {
+        productoRef.current?.focus()
+        return
+      }
       resolverCodigo(valor).then((vinculado) => {
         if (vinculado) onAvanzar?.()
       })
     }
   }
 
+  // Con sugerencias a la vista, Enter elige la primera. Si no, sigue de largo: el <form> lo usa
+  // para pasar al campo siguiente (Enter = Tab) y en ningún caso guarda.
   function onKeyDownProducto(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') setCampoActivo(null)
-    if (e.key === 'Enter') e.preventDefault()
+    if (e.key === 'Enter' && campoActivo === 'producto' && resultados.length > 0) {
+      e.preventDefault()
+      seleccionarProducto(resultados[0])
+    }
   }
 
   const hayTexto = query.trim().length >= 2
@@ -268,6 +324,12 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
     itemLibre,
     creandoProducto,
     crearInicial,
+    editando,
+    errorEdicion,
+    editarVinculado,
+    editarDuplicado,
+    cerrarEditar,
+    alEditar,
     seleccionarProducto,
     buscarPorCodigo,
     buscarPorProducto,

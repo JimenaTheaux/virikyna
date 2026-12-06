@@ -40,7 +40,7 @@ export function CargarFacturaCompraModal({ onClose, onSaved, copiadaDeId, borrad
         ofrecerAplicarACuenta
         // docs/57: contado sale del cajón (entra en el cierre del día) y exige caja abierta.
         pagoContado={{ origen: 'turno', usuarioNombre: perfil?.nombre ?? '', onRegistrado: showToast }}
-        crearProducto={({ proveedores, nombreInicial, codigoBarrasInicial, onClose: cerrar, onSaved: guardado, onUsarExistente }) =>
+        crearProducto={({ proveedores, nombreInicial, codigoBarrasInicial, onClose: cerrar, onSaved: guardado, onUsarExistente, onEditarDuplicado }) =>
           rol ? (
             <ProductoFormSheet
               proveedores={proveedores}
@@ -51,6 +51,21 @@ export function CargarFacturaCompraModal({ onClose, onSaved, copiadaDeId, borrad
               onSaved={guardado}
               onEditarExistente={onUsarExistente}
               accionExistente="usar"
+              onEditarDuplicado={onEditarDuplicado}
+              onStockChanged={() => {}}
+            />
+          ) : null
+        }
+        // "✎ Editar producto" de un ítem: el mismo formulario, en edición (con los permisos del rol).
+        editarProducto={({ producto, proveedores, nombreInicial, onClose: cerrar, onSaved: guardado }) =>
+          rol ? (
+            <ProductoFormSheet
+              producto={producto}
+              proveedores={proveedores}
+              rol={rol}
+              nombreInicial={nombreInicial}
+              onClose={cerrar}
+              onSaved={() => guardado()}
               onStockChanged={() => {}}
             />
           ) : null

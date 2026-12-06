@@ -59,6 +59,8 @@ type Props = {
   onEditarExistente?: (id: string) => void
   // 'usar' desde la carga de factura: el aviso de duplicado ofrece usar el existente en el ítem.
   accionExistente?: 'editar' | 'usar'
+  // Carga de factura: "Editar ese producto" del aviso de código duplicado.
+  onEditarDuplicado?: (id: string) => void
   onStockChanged: () => void
   // Admin: tras eliminar el producto (docs/48) el listado cierra, recarga y avisa.
   onEliminado?: (nombre: string) => void
@@ -69,8 +71,9 @@ type Props = {
 // Admin siempre — Virikyna Gestión es exclusiva de administradoras (docs/02_roles_y_permisos.md),
 // así que a diferencia de Virikyna Local acá no hace falta condicionar el margen ni el ajuste
 // de stock por rol: quien entró a esta app ya es admin.
-export function ProductoFormModal({ producto, proveedores, nombreInicial, codigoBarrasInicial, onClose, onSaved, onStockChanged, onEditarExistente, accionExistente, onEliminado, documento }: Props) {
-  const [nombre, setNombre] = useState(producto?.nombre ?? nombreInicial ?? '')
+export function ProductoFormModal({ producto, proveedores, nombreInicial, codigoBarrasInicial, onClose, onSaved, onStockChanged, onEditarExistente, accionExistente, onEditarDuplicado, onEliminado, documento }: Props) {
+  // En edición, `nombreInicial` es la corrección escrita en la fila de una factura.
+  const [nombre, setNombre] = useState(nombreInicial ?? producto?.nombre ?? '')
   const [descripcion, setDescripcion] = useState(producto?.descripcion ?? '')
   const [codigoBarras, setCodigoBarras] = useState(producto?.codigo_barras ?? codigoBarrasInicial ?? '')
   const [proveedorId, setProveedorId] = useState(producto?.proveedor_id ?? '')
@@ -107,7 +110,7 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
   })
   const puedeEliminar = Boolean(producto && onEliminado)
   const [saving, setSaving] = useState(false)
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(Boolean(producto && nombreInicial && nombreInicial !== producto.nombre))
   const [confirmCerrar, setConfirmCerrar] = useState(false)
   const [tab, setTabEstado] = useState<PestanaProducto>(documento?.tabInicial ?? 'datos')
   const setTab = (t: PestanaProducto) => {
@@ -342,6 +345,7 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
             excluirId={producto?.id}
             onEditarExistente={onEditarExistente}
             accionExistente={accionExistente}
+            onEditarDuplicado={onEditarDuplicado}
           />
 
           <div className="grid grid-cols-2 gap-2">

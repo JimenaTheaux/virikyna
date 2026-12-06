@@ -68,6 +68,8 @@ type Props = {
   onEditarExistente?: (id: string) => void
   // 'usar' desde la carga de factura: el aviso de duplicado ofrece usar el existente en el ítem.
   accionExistente?: 'editar' | 'usar'
+  // Carga de factura: "Editar ese producto" del aviso de código duplicado.
+  onEditarDuplicado?: (id: string) => void
   onStockChanged: () => void
   // Admin: tras eliminar el producto (docs/48) el listado cierra, recarga y avisa.
   onEliminado?: (nombre: string) => void
@@ -87,11 +89,13 @@ export function ProductoFormSheet({
   onEditarExistente,
   onEliminado,
   accionExistente,
+  onEditarDuplicado,
   documento,
 }: Props) {
   const esAdmin = rol === 'admin'
 
-  const [nombre, setNombre] = useState(producto?.nombre ?? nombreInicial ?? '')
+  // En edición, `nombreInicial` es la corrección escrita en la fila de una factura.
+  const [nombre, setNombre] = useState(nombreInicial ?? producto?.nombre ?? '')
   const [descripcion, setDescripcion] = useState(producto?.descripcion ?? '')
   const [codigoBarras, setCodigoBarras] = useState(producto?.codigo_barras ?? codigoBarrasInicial ?? '')
   const [proveedorId, setProveedorId] = useState(producto?.proveedor_id ?? '')
@@ -129,7 +133,7 @@ export function ProductoFormSheet({
   })
   const puedeEliminar = Boolean(producto && esAdmin && onEliminado)
   const [saving, setSaving] = useState(false)
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(Boolean(producto && nombreInicial && nombreInicial !== producto.nombre))
   const [confirmCerrar, setConfirmCerrar] = useState(false)
   const [tab, setTabEstado] = useState<PestanaProducto>(documento?.tabInicial ?? 'datos')
   const setTab = (t: PestanaProducto) => {
@@ -364,6 +368,7 @@ export function ProductoFormSheet({
             excluirId={producto?.id}
             onEditarExistente={onEditarExistente}
             accionExistente={accionExistente}
+            onEditarDuplicado={onEditarDuplicado}
           />
 
           <div className="grid grid-cols-2 gap-2">

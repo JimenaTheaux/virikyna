@@ -39,7 +39,7 @@ export function CargarFacturaCompraModal({ onClose, onSaved, copiadaDeId, borrad
         ofrecerAplicarACuenta
         // docs/57: contado = egreso general de Caja Gestión (sin caja abierta); el modal avisa al cerrar.
         pagoContado={{ origen: 'general', usuarioNombre: perfil?.nombre ?? '' }}
-        crearProducto={({ proveedores, nombreInicial, codigoBarrasInicial, onClose: cerrar, onSaved: guardado, onUsarExistente }) => (
+        crearProducto={({ proveedores, nombreInicial, codigoBarrasInicial, onClose: cerrar, onSaved: guardado, onUsarExistente, onEditarDuplicado }) => (
           <ProductoFormModal
             proveedores={proveedores}
             nombreInicial={nombreInicial}
@@ -48,6 +48,18 @@ export function CargarFacturaCompraModal({ onClose, onSaved, copiadaDeId, borrad
             onSaved={guardado}
             onEditarExistente={onUsarExistente}
             accionExistente="usar"
+            onEditarDuplicado={onEditarDuplicado}
+            onStockChanged={() => {}}
+          />
+        )}
+        // "✎ Editar producto" de un ítem: el mismo formulario, en edición.
+        editarProducto={({ producto, proveedores, nombreInicial, onClose: cerrar, onSaved: guardado }) => (
+          <ProductoFormModal
+            producto={producto}
+            proveedores={proveedores}
+            nombreInicial={nombreInicial}
+            onClose={cerrar}
+            onSaved={() => guardado()}
             onStockChanged={() => {}}
           />
         )}

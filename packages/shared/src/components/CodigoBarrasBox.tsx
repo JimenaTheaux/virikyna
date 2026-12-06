@@ -14,6 +14,8 @@ type Props = {
   // 'editar' (default): desde el catálogo, el botón lleva a editar el existente. 'usar': desde la
   // carga de una factura, el botón vincula el ítem al producto existente en vez de crear otro.
   accionExistente?: 'editar' | 'usar'
+  // Solo con accionExistente 'usar' (carga de factura): segundo botón "Editar ese producto".
+  onEditarDuplicado?: (id: string) => void
   autoFocus?: boolean
   // 'touch' para pantallas de celular (input y botón de 48px); 'compact' (default) es el ajuste de
   // escritorio para que el formulario de producto entre en 1366x768 sin scroll.
@@ -29,6 +31,7 @@ export function CodigoBarrasBox({
   excluirId,
   onEditarExistente,
   accionExistente = 'editar',
+  onEditarDuplicado,
   autoFocus = true,
   size = 'compact',
 }: Props) {
@@ -97,6 +100,15 @@ export function CodigoBarrasBox({
               className={`rounded bg-error px-2.5 font-sans text-label-bold text-white hover:opacity-90 ${touch ? 'min-h-11' : 'py-1'}`}
             >
               {accionExistente === 'usar' ? 'Usar este producto existente' : 'Editar existente'}
+            </button>
+          )}
+          {accionExistente === 'usar' && onEditarDuplicado && (
+            <button
+              type="button"
+              onClick={() => onEditarDuplicado(duplicado.id)}
+              className={`rounded border border-error px-2.5 font-sans text-label-bold text-error hover:bg-error/10 ${touch ? 'min-h-11' : 'py-1'}`}
+            >
+              Editar ese producto
             </button>
           )}
         </div>

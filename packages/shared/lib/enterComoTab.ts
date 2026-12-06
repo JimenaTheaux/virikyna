@@ -61,8 +61,14 @@ type EventoTeclado = {
   preventDefault: () => void
 }
 
+export type OpcionesEnterComoTab = {
+  // En el último campo, en vez de ir al botón principal: la carga de factura agrega un ítem, así
+  // un segundo Enter nunca guarda una factura a medio cargar.
+  alUltimoCampo?: () => void
+}
+
 // onKeyDown del <form>. `form.elements` incluye el botón del pie asociado con form="id".
-export function manejarEnterComoTab(e: EventoTeclado, form: HTMLFormElement) {
+export function manejarEnterComoTab(e: EventoTeclado, form: HTMLFormElement, opciones: OpcionesEnterComoTab = {}) {
   if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent?.isComposing) return
   if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
   const objetivo = e.target as ElementoFormulario | null
@@ -75,6 +81,12 @@ export function manejarEnterComoTab(e: EventoTeclado, form: HTMLFormElement) {
   const campos = elementos.filter(esCampo)
   const actual = campos.indexOf(objetivo)
   if (actual < 0) return
+  if (opciones.alUltimoCampo) {
+    const siguiente = destinoEnter(campos.map((c) => ({ navegable: esNavegable(c) })), actual, null)
+    if (typeof siguiente === 'number') campos[siguiente].focus()
+    else opciones.alUltimoCampo()
+    return
+  }
   const boton = elementos.find(esBotonPrincipal) as (ElementoFormulario & { disabled: boolean }) | undefined
   const destino = destinoEnter(
     campos.map((c) => ({ navegable: esNavegable(c) })),

@@ -159,3 +159,23 @@ test('saltea campos deshabilitados, de solo lectura y ocultos', () => {
   assert.equal(e2.enfocado, true)
   assert.equal(b.enfocado ?? c.enfocado ?? d.enfocado, undefined)
 })
+
+test('con alUltimoCampo: en el último campo lo llama y nunca va al botón (carga de factura)', () => {
+  const cantidad = el('INPUT', { type: 'number' })
+  const deposito = el('SELECT')
+  const quitar = el('BUTTON', { type: 'button' })
+  const guardar = el('BUTTON', { type: 'submit' })
+  const f = form([cantidad, deposito, quitar, guardar])
+  let llamado = 0
+  const alUltimoCampo = () => {
+    llamado++
+  }
+  manejarEnterComoTab(evento(cantidad), f, { alUltimoCampo })
+  assert.equal(deposito.enfocado, true)
+  assert.equal(llamado, 0)
+  const ev = evento(deposito)
+  manejarEnterComoTab(ev, f, { alUltimoCampo })
+  assert.equal(ev.prevenido, true)
+  assert.equal(llamado, 1)
+  assert.equal(guardar.enfocado, undefined)
+})

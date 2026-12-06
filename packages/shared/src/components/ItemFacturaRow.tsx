@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Proveedor, UbicacionStock } from '../../types/database'
+import type { ProductoConRelaciones } from '../../lib/inventario'
 import { formatCurrency } from '../../lib/format'
 import { MAYUSCULAS } from '../../lib/productoTexto'
 import { totalItemFacturaCompra, type ItemFacturaCompraUI } from '../../lib/facturasCompra'
@@ -37,6 +38,19 @@ export type CrearProductoRender = (args: {
   // Aviso de código duplicado del alta → "Usar este producto existente": vincula el ítem a ese
   // producto en vez de crear otro (pasarlo al formulario con accionExistente="usar").
   onUsarExistente: (id: string) => void
+  // Mismo aviso → "Editar ese producto": abre el existente en edición y, al guardar, deja el ítem
+  // vinculado (para corregir el nombre de un producto recién creado desde la factura).
+  onEditarDuplicado: (id: string) => void
+}) => ReactNode
+
+// Formulario de producto de cada app en modo edición, desde "✎ Editar producto" de la fila.
+// `nombreInicial`: el nombre escrito en la fila, que reemplaza al guardado (la corrección).
+export type EditarProductoRender = (args: {
+  producto: ProductoConRelaciones
+  proveedores: Proveedor[]
+  nombreInicial?: string
+  onClose: () => void
+  onSaved: () => void
 }) => ReactNode
 
 type Props = {
@@ -48,6 +62,8 @@ type Props = {
   puedeEliminar: boolean
   proveedores: Proveedor[]
   crearProducto: CrearProductoRender
+  // Sin esto la fila no ofrece editar el producto vinculado (ej. Virikyna Inventario).
+  editarProducto?: EditarProductoRender
   // Ítem marcado por la validación de "Guardar factura" (ej. sin producto seleccionado).
   conError?: boolean
   // Cómo queda el precio de venta del producto al guardar (cambiosPrecioFactura, lo calcula la planilla).
@@ -62,6 +78,19 @@ type Props = {
 const cellInputClass =
   'w-full rounded border border-transparent bg-transparent px-2 py-1.5 font-sans text-body-md text-ink outline-none focus:border-accent focus:bg-surface disabled:text-ink-soft'
 const cellInputRightClass = `${cellInputClass} text-right`
+// Tab (sin Shift) en "Depósito", la última celda: pasa a "Cód. barras" de la fila siguiente (o crea
+// una), salteando ✕ Quitar y los botones de los avisos. Igual que el Enter en ese campo.
+// Va en captura (onKeyDownCapture): el foco atrapado del Modal (useFocoAtrapado) escucha keydown en
+// el contenedor y corta la propagación del Tab, así que un onKeyDown de React nunca lo recibiría.
+function tabAFilaSiguiente(onAvanzar?: () => void) {
+  return (e: KeyboardEvent<HTMLSelectElement>) => {
+    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !onAvanzar) return
+    e.preventDefault()
+    e.stopPropagation()
+    onAvanzar()
+  }
+}
+
 const cellSelectClass = `${selectClass} !rounded !border-transparent !bg-transparent !px-2 !py-1.5 focus:!border-accent focus:!bg-surface`
 
 // Fila de ítem de una factura de compra, en formato planilla (una <tr>, celdas editables inline)
@@ -81,6 +110,7 @@ function FilaArticulo({
   puedeEliminar,
   proveedores,
   crearProducto,
+  editarProducto,
   conError = false,
   cambioPrecio,
   focoCodigo,
@@ -95,7 +125,9 @@ function FilaArticulo({
   const inactivo = Boolean(item.productoId && item.productoInactivo)
   // Segunda fila debajo del ítem: producto inactivo (copia, docs/33), código no encontrado, ítem
   // sin producto (docs/50) y/o cambio de precio de venta.
-  const hayAviso = inactivo || hayAvisoCodigo || busqueda.itemLibre || cambioPrecio !== undefined
+  const hayAviso =
+    inactivo || hayAvisoCodigo || busqueda.itemLibre || cambioPrecio !== undefined || busqueda.errorEdicion !== null
+  const puedeEditar = Boolean(editarProducto && item.productoId)
   const fondoError = conError ? 'bg-error/10' : ''
 
   return (
@@ -133,8 +165,21 @@ function FilaArticulo({
             onBlur={() => busqueda.setCampoActivo(null)}
             onKeyDown={busqueda.onKeyDownProducto}
             placeholder="Buscar por código, nombre o marca..."
-            className={`${cellInputClass} ${MAYUSCULAS}`}
+            className={`${cellInputClass} ${MAYUSCULAS} ${puedeEditar ? 'pr-8' : ''}`}
           />
+          {puedeEditar && (
+            // Escribir en la celda busca OTRO producto; corregir este (nombre, marca, código) es acá.
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={busqueda.editarVinculado}
+              title="Editar producto (nombre, marca, código…)"
+              aria-label={`Editar el producto del ítem ${index + 1}`}
+              className="absolute right-3 top-2.5 rounded px-1 font-sans text-body-md leading-none text-ink-soft hover:bg-accent-light hover:text-accent-dark"
+            >
+              ✎
+            </button>
+          )}
           {busqueda.mostrarDropdownProducto && (
             <SugerenciasProductoFactura busqueda={busqueda} campo="producto" anchorRef={productoRef} />
           )}
@@ -184,6 +229,7 @@ function FilaArticulo({
             value={item.ubicacion}
             title={item.ubicacion === 'deposito' ? 'Depósito' : 'Local'}
             onChange={(e) => onChange({ ubicacion: e.target.value as UbicacionStock })}
+            onKeyDownCapture={tabAFilaSiguiente(onAvanzar)}
             className={cellSelectClass}
           >
             <option value="local">Local</option>
@@ -214,6 +260,15 @@ function FilaArticulo({
             onClose: busqueda.cerrarCrear,
             onSaved: busqueda.alCrear,
             onUsarExistente: busqueda.usarExistente,
+            onEditarDuplicado: busqueda.editarDuplicado,
+          })}
+        {busqueda.editando &&
+          editarProducto?.({
+            producto: busqueda.editando.producto,
+            proveedores,
+            nombreInicial: busqueda.editando.nombreInicial,
+            onClose: busqueda.cerrarEditar,
+            onSaved: () => void busqueda.alEditar(),
           })}
       </tr>
 
@@ -229,6 +284,11 @@ function FilaArticulo({
                   busqueda.buscarPorNombre()
                 }}
               />
+            )}
+            {busqueda.errorEdicion && (
+              <p role="alert" className="px-2 font-sans text-label-md text-error">
+                {busqueda.errorEdicion}
+              </p>
             )}
             {hayAvisoCodigo && <AvisoCodigoFactura busqueda={busqueda} />}
             <AvisoItemLibreFactura busqueda={busqueda} />
@@ -249,6 +309,7 @@ function FilaServicio({
   puedeEliminar,
   conError = false,
   focoCodigo,
+  onAvanzar,
   onChange,
   onEliminar,
 }: Omit<Props, 'servicios'>) {
@@ -302,6 +363,7 @@ function FilaServicio({
           value={item.ubicacion}
           title={item.ubicacion === 'deposito' ? 'Depósito' : 'Local'}
           onChange={(e) => onChange({ ubicacion: e.target.value as UbicacionStock })}
+          onKeyDownCapture={tabAFilaSiguiente(onAvanzar)}
           aria-label={`Depósito del ítem ${index + 1}`}
           className={cellSelectClass}
         >

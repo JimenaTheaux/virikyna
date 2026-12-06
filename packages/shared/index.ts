@@ -78,7 +78,7 @@ export { CargarFacturaCompraModal } from './src/components/CargarFacturaCompraMo
 export * from './src/components/DropdownFlotante'
 export * from './src/components/EstadoBadge'
 export * from './src/components/RowActionsMenu'
-export type { CrearProductoRender, ProductoCreadoFactura } from './src/components/ItemFacturaRow'
+export type { CrearProductoRender, EditarProductoRender, ProductoCreadoFactura } from './src/components/ItemFacturaRow'
 export * from './src/components/ItemFacturaBusqueda'
 export * from './src/components/MostrarMas'
 // Inventario de escritorio (Local y Gestión): tabla de productos compartida.

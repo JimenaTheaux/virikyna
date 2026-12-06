@@ -65,7 +65,8 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Field, ErrorText, inputClass, selectClass } from './FormField'
 import { MONTO_INVALIDO, MontoInput } from './MontoInput'
 import { EstadoBadge } from './EstadoBadge'
-import { ItemFacturaRow, type CrearProductoRender } from './ItemFacturaRow'
+import { ItemFacturaRow, type CrearProductoRender, type EditarProductoRender } from './ItemFacturaRow'
+import { useEnterComoTab } from '../../lib/useEnterComoTab'
 import { AvisoComprobanteDuplicado } from './AvisosCopiaFactura'
 import { SelectorFacturaCopiaModal } from './SelectorFacturaCopiaModal'
 import { ObservacionesProveedor } from './ObservacionesProveedor'
@@ -110,6 +111,8 @@ type Props = {
   supabase: SupabaseClient
   // Formulario de producto de cada app, para "+ Crear producto nuevo" desde un ítem.
   crearProducto: CrearProductoRender
+  // Formulario de producto en edición, para "✎ Editar producto" de un ítem ya vinculado.
+  editarProducto?: EditarProductoRender
   onClose: () => void
   onSaved: () => void
   // Copia (docs/33). Con solo `copiadaDeId` el modal carga la factura él mismo (el mismo camino que
@@ -144,6 +147,7 @@ type Props = {
 export function CargarFacturaCompraModal({
   supabase,
   crearProducto,
+  editarProducto,
   onClose,
   onSaved,
   valoresIniciales,
@@ -376,6 +380,10 @@ export function CargarFacturaCompraModal({
     setItems((prev) => [...prev, nuevo])
     setFoco((prev) => ({ key: nuevo.key, n: (prev?.n ?? 0) + 1 }))
   }
+
+  // Enter = Tab (como en los pagos). En el último campo del último ítem agrega otro, en vez de ir a
+  // "Guardar factura": un segundo Enter no tiene que guardar una factura a medio cargar.
+  const enterComoTab = useEnterComoTab(agregarItem)
 
   // Enter del lector en una fila que ya encontró su producto: sigue en la fila de abajo, o crea
   // una nueva si era la última — para escanear varios ítems seguidos sin tocar el mouse.
@@ -758,8 +766,11 @@ export function CargarFacturaCompraModal({
           // El lector de código de barras manda Enter al terminar cada lectura. En un <form> con
           // botón submit, Enter en cualquier input dispara el envío implícito: con los ítems de
           // arriba ya completos, escanear en una fila nueva guardaba la factura a medio cargar.
-          // Acá Enter en un campo nunca guarda — solo el botón "Guardar factura".
+          // Acá Enter en un campo nunca guarda — solo el botón "Guardar factura". Pasa al campo
+          // siguiente (Enter = Tab); "Cód. barras" y "Producto" tienen su Enter propio (ver
+          // useItemFacturaBusqueda).
           onKeyDown={(e) => {
+            enterComoTab(e)
             if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
               e.preventDefault()
               e.stopPropagation()
@@ -1012,6 +1023,7 @@ export function CargarFacturaCompraModal({
                   proveedores={proveedores}
                   supabase={supabase}
                   crearProducto={crearProducto}
+                  editarProducto={editarProducto}
                   conError={itemsConError.has(item.key)}
                   cambioPrecio={cambiosPrecio.get(item.key)}
                   focoCodigo={foco?.key === item.key ? foco.n : 0}
