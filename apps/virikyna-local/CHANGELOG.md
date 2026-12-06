@@ -1,5 +1,13 @@
 # Novedades de Virikyna Local
 
+## 0.17.0 — diciembre 2026
+
+### Carga de facturas de proveedores
+- **Corregir un producto sin salir de la factura:** en la fila de un producto aparece un lápiz **✎** al costado del nombre. Abre la ficha del producto para corregir nombre, marca o código; al guardar, la fila se actualiza y conserva el precio que tenía cargado.
+- Si al crear un producto aparece "Ya existe un producto con este código", además de **Usar este producto existente** está **Editar ese producto**: abre el que ya existe con el nombre que escribiste en la fila, para corregirlo.
+- **Enter pasa al campo siguiente** (como en los pagos a proveedores): Producto → Marca → Cantidad → Precio → Dto. → Depósito → la fila de abajo. En Producto, si hay sugerencias, Enter elige la primera. En el último campo de la última fila agrega una fila nueva. Enter nunca guarda la factura: solo el botón **Guardar factura**.
+- **Tab en Depósito pasa a la fila de abajo** (o agrega una si es la última).
+
 ## 0.16.0 — diciembre 2026
 
 - En el detalle de una **factura o remito de proveedor** aparece la columna **Dto.** con el descuento de cada ítem (por ejemplo, 15%). El subtotal ya viene con ese descuento restado: ahora se entiende por qué no da cantidad × precio. La columna solo aparece si algún ítem tiene descuento.
