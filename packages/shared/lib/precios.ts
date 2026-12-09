@@ -192,7 +192,8 @@ type ProveedorMargenes = { id: string; margen_1_default: number; margen_2_defaul
 // costo con su precio unitario sin IVA menos el descuento % de la línea (salvo nota de crédito/débito
 // o costo 0) y, si le pone costo,
 // borra el precio manual; si el proveedor de la factura es otro (o no tenía), los márgenes pasan a
-// los default de ese proveedor. Devuelve, por key de ítem, qué mostrar; sin entrada = no cambia nada.
+// los default de ese proveedor. docs/78: también si el producto tiene márgenes 0/0 (nunca se los
+// pusieron) y el proveedor tiene default distinto de 0/0, aunque ya sea de ese proveedor. Devuelve, por key de ítem, qué mostrar; sin entrada = no cambia nada.
 export function cambiosPrecioFactura(
   items: ItemParaPrecio[],
   tipoComprobante: string,
@@ -218,6 +219,12 @@ export function cambiosPrecioFactura(
     const costoNuevo = poneCosto ? precioItem : actual.costo
     const cambiaCosto = !mismoCosto(costoNuevo, actual.costo)
     const cambiaProveedor = !!proveedor && proveedor.id !== actual.proveedor_id
+    const sinMargenes =
+      !!proveedor &&
+      actual.margen_1 === 0 &&
+      actual.margen_2 === 0 &&
+      (proveedor.margen_1_default !== 0 || proveedor.margen_2_default !== 0)
+    const heredaMargenes = cambiaProveedor || sinMargenes
     const manualActual = actual.precio_manual ?? null
     const borraManual = poneCosto && manualActual !== null
 
@@ -228,9 +235,9 @@ export function cambiosPrecioFactura(
       }
       continue
     }
-    if (!cambiaCosto && !cambiaProveedor && !borraManual) continue
+    if (!cambiaCosto && !heredaMargenes && !borraManual) continue
 
-    const margenes = cambiaProveedor && proveedor ? proveedor : null
+    const margenes = heredaMargenes && proveedor ? proveedor : null
     const despues = calcularPrecio({
       costo: costoNuevo,
       margen1: margenes ? margenes.margen_1_default : actual.margen_1,

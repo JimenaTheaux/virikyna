@@ -87,7 +87,8 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
   const [precioManual, setPrecioManual] = useState(manualOriginal === null ? '' : String(manualOriginal))
   const [margen1, setMargen1] = useState(String(producto?.margen_1 ?? 0))
   const [margen2, setMargen2] = useState(String(producto?.margen_2 ?? 0))
-  const [margenesAuto, setMargenesAuto] = useState(!producto)
+  // Los márgenes siguen al proveedor (ver efecto de abajo) hasta que se editan a mano.
+  const [margenesAuto, setMargenesAuto] = useState(true)
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stock_minimo ?? 0))
   const [estado, setEstado] = useState<EstadoProducto>(producto?.estado ?? 'activo')
   const [stock, setStock] = useState(producto?.stock_ubicaciones ?? [])
@@ -136,11 +137,21 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
     }
   }
 
+  // docs/78: los márgenes siguen al proveedor elegido hasta que un admin los edite a mano — en el
+  // alta y también al editar: cambiar el proveedor de un producto existente trae los márgenes del
+  // proveedor nuevo (la base hace lo mismo al guardar). Volver al proveedor original, o dejarlo sin
+  // proveedor, deja los márgenes que el producto ya tenía.
   useEffect(() => {
     if (!margenesAuto) return
+    if (producto && (!proveedorId || proveedorId === (producto.proveedor_id ?? ''))) {
+      setMargen1(String(producto.margen_1 ?? 0))
+      setMargen2(String(producto.margen_2 ?? 0))
+      return
+    }
     const proveedor = proveedores.find((p) => p.id === proveedorId)
     setMargen1(String(proveedor?.margen_1_default ?? 0))
     setMargen2(String(proveedor?.margen_2_default ?? 0))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proveedorId, margenesAuto, proveedores])
 
   const buscarProductoPorCodigo = async (codigo: string) => {

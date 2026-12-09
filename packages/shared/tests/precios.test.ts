@@ -240,3 +240,21 @@ test('formulaPrecioVenta: con o sin IVA', () => {
   assert.equal(formulaPrecioVenta('21.00'), 'Costo × margen 1 × margen 2 × IVA 21%')
   assert.equal(formulaPrecioVenta(0), 'Costo × margen 1 × margen 2 sin IVA')
 })
+
+test('docs/78: mismo proveedor pero márgenes 0/0 → toma los default del proveedor', () => {
+  const sinMargenes = producto({ proveedor_id: 'prov-b' })
+  // 3000 × 2 × 1,2 × 1,21 = 8712 → resto 212 → 9000
+  const r = cambiosPrecioFactura([item('a', '3000', 'p1', sinMargenes)], 'factura', 'prov-b', proveedores)
+  assert.deepEqual(r.get('a'), { tipo: 'actualiza', antes: 1500, despues: 9000 })
+  // Mismo costo: igual avisa, porque cambian los márgenes.
+  const r2 = cambiosPrecioFactura([item('a', '1000', 'p1', sinMargenes)], 'factura', 'prov-b', proveedores)
+  assert.equal(r2.get('a')?.tipo, 'actualiza')
+  // Nota de crédito: nunca.
+  assert.equal(cambiosPrecioFactura([item('a', '3000', 'p1', sinMargenes)], 'nota_credito', 'prov-b', proveedores).size, 0)
+})
+
+test('docs/78: márgenes puestos a mano y mismo proveedor → se respetan', () => {
+  const libro = producto({ proveedor_id: 'prov-b', margen_1: 55, margen_2: 20 })
+  // 1000 × 1,55 × 1,2 × 1,21 = 2250,6 → 2500 (mismo costo, mismos márgenes: no cambia nada)
+  assert.equal(cambiosPrecioFactura([item('a', '1000', 'p1', libro)], 'factura', 'prov-b', proveedores).size, 0)
+})
