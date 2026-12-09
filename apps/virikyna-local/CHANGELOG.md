@@ -1,5 +1,21 @@
 # Novedades de Virikyna Local
 
+## 0.18.0 — diciembre 2026
+
+### Carga de facturas de proveedores
+- **IVA por artículo:** cada fila tiene su columna **IVA** para elegir **21%** o **Exento**. Sirve para las facturas que traen artículos con IVA y otros exentos (por ejemplo, libros y juguetes juntos).
+- **IVA del comprobante** sigue estando abajo: elegirlo lo aplica a todas las filas. Si las filas tienen IVA distinto, dice **mixto**. Las filas nuevas arrancan con el IVA del comprobante, y cambiar el tipo (por ejemplo, a remito) lo aplica a todas.
+- Al elegir un producto que se vende **sin IVA**, la fila arranca en **Exento**. Se puede cambiar a mano.
+- Cuando hay filas con IVA y exentas, abajo aparecen **Gravado 21%** y **Exento**: el IVA se calcula solo sobre lo gravado.
+- En el detalle de una factura mixta se ve la columna IVA de cada ítem y el desglose; en la cuenta corriente del proveedor figura como **IVA mixto**.
+
+### Ventas
+- El buscador de productos muestra **hasta 50 resultados** y se puede bajar con la rueda o las flechas. La pantalla aprovecha mejor el espacio y **COBRAR** queda siempre a la vista.
+
+### Productos y márgenes
+- Al asignarle un proveedor a un producto desde **Editar**, el producto toma los márgenes de ese proveedor (antes quedaba en 0/0 y se vendía al costo + IVA).
+- Al cargar una factura, un producto con márgenes 0/0 toma los del proveedor.
+
 ## 0.17.0 — diciembre 2026
 
 ### Carga de facturas de proveedores
