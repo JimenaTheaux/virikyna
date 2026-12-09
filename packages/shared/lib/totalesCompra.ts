@@ -4,8 +4,9 @@
 import type { TipoComprobanteCompra } from '../types/database'
 import type { ItemFacturaCompra } from './facturasCompra'
 
-// IVA del comprobante de compra completo (docs/45): 21 % o exento. No es el IVA del producto
-// (IVA_PRODUCTO_DEFAULT, lib/inventario.ts) y no cambia el costo: ese sale siempre sin IVA.
+// IVA de compra (docs/45): 21 % o exento. Desde docs/79 va por ítem; el del comprobante es el valor
+// para todas las filas (y la cabecera guardada: 21 si algún ítem lleva IVA). No es el IVA de venta
+// del producto (IVA_PRODUCTO_DEFAULT, lib/inventario.ts) y no cambia el costo: ese sale sin IVA.
 export type AlicuotaIvaCompra = 21 | 0
 export const ALICUOTAS_IVA_COMPRA: AlicuotaIvaCompra[] = [21, 0]
 
@@ -86,7 +87,9 @@ export function itemsValidosFacturaCompra<T extends ItemFacturaCompra>(items: T[
 // `descuento` es informativo: lo que restan los % de descuento por ítem, ya descontado del
 // subtotal (no se resta de nuevo del total). `saldoPendiente`: al cargar la factura todavía no
 // hay pagos (el RPC no registra ninguno, ni siquiera en contado), así que es igual al total.
-// `alicuota`: la del comprobante (docs/45); exento da IVA 0.
+// `alicuota`: la del comprobante (docs/45), para los ítems que no traen la suya. docs/79: el IVA va
+// por alícuota sobre la suma de sus líneas (neto gravado × 21 %, redondeado una vez), igual que
+// cargar_factura_compra; las exentas no suman. `netoGravado` / `netoExento`: el desglose.
 // `ajuste` (docs/71): ajuste por redondeo con signo, fuera del IVA — se suma al final. Acepta el
 // string del formulario ('' o inválido = 0).
 export function calcularTotalesFacturaCompra(
@@ -96,6 +99,8 @@ export function calcularTotalesFacturaCompra(
 ): {
   subtotalSinIva: number
   descuento: number
+  netoGravado: number
+  netoExento: number
   iva: number
   ajuste: number
   total: number
@@ -105,10 +110,33 @@ export function calcularTotalesFacturaCompra(
   const subtotalSinIva = redondear2(validos.reduce((acc, it) => acc + totalItemFacturaCompra(it), 0))
   const bruto = validos.reduce((acc, it) => acc + (Number(it.cantidad) || 0) * (Number(it.precioUnitarioSinIva) || 0), 0)
   const descuento = Math.max(0, Math.round((bruto - subtotalSinIva) * 100) / 100)
-  const iva = ivaDeCompra(subtotalSinIva, alicuota)
+  const netoGravado = redondear2(
+    validos.filter((it) => (it.ivaAlicuota ?? alicuota) > 0).reduce((acc, it) => acc + totalItemFacturaCompra(it), 0),
+  )
+  const netoExento = redondear2(subtotalSinIva - netoGravado)
+  const iva = ivaDeCompra(netoGravado, 21)
   const ajusteNum = ajusteRedondeoNumero(ajuste)
   const total = redondear2(subtotalSinIva + iva + ajusteNum)
-  return { subtotalSinIva, descuento, iva, ajuste: ajusteNum, total, saldoPendiente: total }
+  return { subtotalSinIva, descuento, netoGravado, netoExento, iva, ajuste: ajusteNum, total, saldoPendiente: total }
+}
+
+// docs/79: alícuota de las filas cargadas si son todas iguales; null = mezcla ("Mixto"). Las filas en
+// blanco no cuentan. Sin filas cargadas: la del comprobante.
+export function alicuotaComunItems(
+  items: Pick<ItemFacturaCompra, 'descripcion' | 'cantidad' | 'ivaAlicuota'>[],
+  alicuota: AlicuotaIvaCompra,
+): AlicuotaIvaCompra | null {
+  const usadas = new Set(
+    items.filter((it) => it.descripcion.trim() && Number(it.cantidad) > 0).map((it) => it.ivaAlicuota ?? alicuota),
+  )
+  if (usadas.size === 0) return alicuota
+  return usadas.size === 1 ? [...usadas][0] : null
+}
+
+// docs/79: alícuota de una fila al elegir un producto. Un producto que no lleva IVA en la venta (ej.
+// libros) arranca exento; si lleva (o no se sabe), arranca con la del comprobante. Se cambia a mano.
+export function alicuotaParaProducto(ivaProducto: number | null | undefined, alicuota: AlicuotaIvaCompra): AlicuotaIvaCompra {
+  return ivaProducto !== null && ivaProducto !== undefined && Number(ivaProducto) === 0 ? 0 : alicuota
 }
 
 // Ajuste por redondeo del formulario (docs/71) como número: '' o algo que no es un monto = 0.

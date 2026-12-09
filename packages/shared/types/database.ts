@@ -298,6 +298,7 @@ export type FacturaCompraItem = {
   precio_unitario_sin_iva: number
   descuento_porcentaje: number
   precio_total_sin_iva: number
+  iva_alicuota: number // docs/79: 21 o 0 (exento) de este ítem
   ubicacion: UbicacionStock
   orden: number // docs/72: posición en el comprobante (1, 2, 3…), en el orden de carga
 }
@@ -555,6 +556,7 @@ export type FacturaCompraSaldo = FacturaCompra & {
   total_aplicado: number // comprobante: pagos + NC aplicadas · NC: crédito ya usado
   credito_disponible: number // solo NC no anuladas: total − aplicado; 0 en el resto
   estado: EstadoFacturaCompra
+  iva_mixto: boolean // docs/79: hay ítems con IVA y exentos
 }
 
 // docs/69: columnas del saldo inicial en proveedores_saldo / clientes_saldo. Los pagos (cobros)

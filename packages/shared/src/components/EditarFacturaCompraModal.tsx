@@ -37,17 +37,23 @@ type Props = {
 // recalcula IVA y total sobre el total sin IVA guardado. Con pagos o NC aplicados los dos quedan
 // bloqueados (el RPC también lo rechaza): cambiarían lo que ya se imputó.
 // Ajuste por redondeo (docs/71, D3): mismo bloqueo que el IVA; se suma al final, fuera del IVA.
+// docs/79: el IVA va por ítem. Una factura mixta (ítems con IVA y exentos) arranca en "Mixto" y no
+// cambia; elegir "IVA 21%" o "Exento" lo aplica a TODOS los ítems, con confirmación al guardar.
 export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }: Props) {
   const enterComoTab = useEnterComoTab()
   // Id propio del <form>: puede haber dos detalles de factura abiertos en la bandeja (docs/73).
   const idFormulario = useId()
   const [tipoComprobante, setTipoComprobante] = useState<TipoComprobanteCompra>(factura.tipo_comprobante)
-  const [ivaAlicuota, setIvaAlicuota] = useState<AlicuotaIvaCompra>(aAlicuotaIvaCompra(factura.iva_alicuota))
+  // null = mixta sin tocar (docs/79).
+  const [ivaAlicuota, setIvaAlicuota] = useState<AlicuotaIvaCompra | null>(
+    factura.iva_mixto ? null : aAlicuotaIvaCompra(factura.iva_alicuota),
+  )
+  const [confirmIvaATodos, setConfirmIvaATodos] = useState(false)
   const ajusteGuardado = ajusteRedondeoNumero(factura.ajuste_redondeo)
   const [ajuste, setAjuste] = useState(ajusteGuardado === 0 ? '' : String(ajusteGuardado))
   const bloqueado = tieneAplicacionesVigentes(factura)
   const totalSinIva = Number(factura.total_sin_iva)
-  const ivaNuevo = ivaDeCompra(totalSinIva, ivaAlicuota)
+  const ivaNuevo = ivaAlicuota === null ? Number(factura.iva) : ivaDeCompra(totalSinIva, ivaAlicuota)
   const totalNuevo = Math.round((totalSinIva + ivaNuevo + ajusteRedondeoNumero(ajuste)) * 100) / 100
   const cambiaTotal = Math.round(totalNuevo * 100) !== Math.round(Number(factura.total) * 100)
   const [numeroComprobante, setNumeroComprobante] = useState(factura.numero_comprobante ?? '')
@@ -69,6 +75,16 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    // docs/79: aplanar una mixta se confirma (cambia el IVA de ítems que se cargaron distinto).
+    if (factura.iva_mixto && ivaAlicuota !== null && !bloqueado) {
+      setConfirmIvaATodos(true)
+      return
+    }
+    await guardar()
+  }
+
+  async function guardar() {
+    setConfirmIvaATodos(false)
 
     if (!fechaComprobante) {
       setError('La fecha del comprobante es obligatoria.')
@@ -90,7 +106,9 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
       numeroComprobante: numeroComprobante.trim() || null,
       fechaComprobante,
       formaPago,
-      ivaAlicuota,
+      // docs/79: mixta sin tocar → la cabecera tal cual (el RPC no cambia nada).
+      ivaAlicuota: ivaAlicuota ?? aAlicuotaIvaCompra(factura.iva_alicuota),
+      ivaATodos: factura.iva_mixto && ivaAlicuota !== null,
       ajusteRedondeo: ajusteRedondeoNumero(ajuste),
     })
     setSaving(false)
@@ -150,7 +168,8 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
             onChange={(e) => {
               const tipo = e.target.value as TipoComprobanteCompra
               setTipoComprobante(tipo)
-              setIvaAlicuota(alicuotaDefault(tipo))
+              // docs/79: una mixta sigue mixta; el IVA se cambia a propósito con el selector.
+              setIvaAlicuota((prev) => (prev === null ? null : alicuotaDefault(tipo)))
             }}
             className={`${selectClass} disabled:cursor-not-allowed disabled:opacity-60`}
           >
@@ -163,7 +182,20 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
         </Field>
 
         <div className="flex flex-col gap-2">
-          <SelectorAlicuotaIva value={ivaAlicuota} onChange={setIvaAlicuota} disabled={bloqueado} />
+          <SelectorAlicuotaIva
+            value={ivaAlicuota ?? 21}
+            mixto={ivaAlicuota === null}
+            onChange={setIvaAlicuota}
+            disabled={bloqueado}
+          />
+          {factura.iva_mixto && ivaAlicuota !== null && !bloqueado && (
+            <p className="font-sans text-label-md text-badge-amber-text">
+              Esta factura tiene ítems con IVA y exentos: {etiquetaAlicuotaIva(ivaAlicuota)} se va a aplicar a todos.{' '}
+              <button type="button" onClick={() => setIvaAlicuota(null)} className="underline">
+                Dejarlo como estaba
+              </button>
+            </p>
+          )}
           <Field label="Ajuste por redondeo" hint="Suma o resta al total final, fuera del IVA. Ej.: -0,02">
             <MontoInput
               value={ajuste}
@@ -184,7 +216,7 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
             </p>
           ) : (
             <p className="font-sans text-label-md text-ink-soft" aria-live="polite">
-              {etiquetaAlicuotaIva(ivaAlicuota)}: {formatCurrency(ivaNuevo)} · Total:{' '}
+              {ivaAlicuota === null ? 'IVA (mixto)' : etiquetaAlicuotaIva(ivaAlicuota)}: {formatCurrency(ivaNuevo)} · Total:{' '}
               <span className={cambiaTotal ? 'font-semibold text-ink' : ''}>{formatCurrency(totalNuevo)}</span>
               {cambiaTotal && <> (antes {formatCurrency(Number(factura.total))})</>}
             </p>
@@ -231,6 +263,17 @@ export function EditarFacturaCompraModal({ supabase, factura, onClose, onSaved }
         </Field>
 
       </form>
+
+      {confirmIvaATodos && ivaAlicuota !== null && (
+        <ConfirmDialog
+          title="Cambiar el IVA de todos los ítems"
+          mensaje={`Esta factura tiene ítems con IVA y exentos. Al guardar, todos quedan en "${etiquetaAlicuotaIva(ivaAlicuota)}" y el total pasa a ${formatCurrency(totalNuevo)}. ¿Seguir?`}
+          confirmLabel="Aplicar a todos y guardar"
+          variant="primario"
+          onCancel={() => setConfirmIvaATodos(false)}
+          onConfirm={() => void guardar()}
+        />
+      )}
 
       {confirmCerrar && (
         <ConfirmDialog

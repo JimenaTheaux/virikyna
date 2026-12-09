@@ -27,7 +27,13 @@ import type {
   UbicacionStock,
 } from '../types/database'
 import type { ProductoPrecioActual } from './precios'
-import { aAlicuotaIvaCompra, alicuotaDefault, itemsValidosFacturaCompra, type AlicuotaIvaCompra } from './totalesCompra'
+import {
+  aAlicuotaIvaCompra,
+  alicuotaDefault,
+  alicuotaParaProducto,
+  itemsValidosFacturaCompra,
+  type AlicuotaIvaCompra,
+} from './totalesCompra'
 import { fechaHoyISO, formatCurrency, formatFechaCorta } from './format'
 import { nombresPorId } from './perfiles'
 import { payloadMedios, type MedioPagoForm } from './mediosPago'
@@ -148,6 +154,8 @@ export type ItemFacturaCompra = {
   precioUnitarioSinIva: string
   descuentoPorcentaje: string
   ubicacion: UbicacionStock
+  // docs/79: IVA de esta fila (21 o exento). Sin dato (borradores viejos) vale el del comprobante.
+  ivaAlicuota?: AlicuotaIvaCompra
 }
 
 export function nuevoItemFacturaCompra(): ItemFacturaCompra {
@@ -181,8 +189,15 @@ export type ItemFacturaCompraUI = ItemFacturaCompra & {
   productoInactivo?: boolean
 }
 
-export function nuevoItemFacturaCompraUI(): ItemFacturaCompraUI {
-  return { ...nuevoItemFacturaCompra(), marca: '', codigoBarras: '', productoPrecio: null }
+// docs/79: `ivaAlicuota` = la del comprobante en ese momento (las filas nuevas arrancan con ella).
+export function nuevoItemFacturaCompraUI(ivaAlicuota?: AlicuotaIvaCompra): ItemFacturaCompraUI {
+  return {
+    ...nuevoItemFacturaCompra(),
+    ...(ivaAlicuota === undefined ? {} : { ivaAlicuota }),
+    marca: '',
+    codigoBarras: '',
+    productoPrecio: null,
+  }
 }
 
 export type ProblemaItemFacturaCompra = { key: string; numero: number; mensaje: string }
@@ -350,6 +365,8 @@ function parametrosFacturaCompra(input: CargarFacturaCompraInput) {
       precio_unitario_sin_iva: Number(it.precioUnitarioSinIva) || 0,
       descuento_porcentaje: Number(it.descuentoPorcentaje) || 0,
       ubicacion: it.ubicacion,
+      // docs/79: IVA de cada fila; sin dato, el del comprobante.
+      iva_alicuota: it.ivaAlicuota ?? input.ivaAlicuota,
     })),
   }
 }
@@ -530,6 +547,7 @@ export function facturaACopia(factura: FacturaParaCopiar): ValoresFacturaCompra 
       precioUnitarioSinIva: String(it.precio_unitario_sin_iva),
       descuentoPorcentaje: String(it.descuento_porcentaje),
       ubicacion: it.ubicacion,
+      ivaAlicuota: aAlicuotaIvaCompra(it.iva_alicuota ?? factura.iva_alicuota), // docs/79
       productoPrecio: p
         ? {
             costo: p.costo === null ? null : Number(p.costo),
@@ -700,6 +718,9 @@ export type EditarFacturaCompraInput = {
   fechaComprobante: string
   formaPago: FormaPagoCompra
   ivaAlicuota: AlicuotaIvaCompra // docs/45
+  // docs/79: aplicar la alícuota a todos los ítems aunque sea la de la cabecera (factura "Mixto" →
+  // "IVA 21%"). Una alícuota distinta de la cabecera se aplica a todos siempre.
+  ivaATodos?: boolean
   ajusteRedondeo: number // docs/71: con signo; mismo bloqueo que la alícuota
 }
 
@@ -717,6 +738,7 @@ export function editarFacturaCompra(supabase: SupabaseClient, input: EditarFactu
     p_forma_pago: input.formaPago,
     p_iva_alicuota: input.ivaAlicuota,
     p_ajuste_redondeo: input.ajusteRedondeo,
+    ...(input.ivaATodos ? { p_iva_a_todos: true } : {}),
   })
 }
 
@@ -1108,4 +1130,19 @@ export function registrarEgresoGeneral(supabase: SupabaseClient, input: Registra
     // docs/77: solo si se eligió (Local no la manda y la base usa la cuenta de siempre).
     ...(input.formaPago === 'transferencia' && input.cuentaId ? { p_cuenta_id: input.cuentaId } : {}),
   })
+}
+
+// docs/79: aplica los cambios de una fila. Al vincular OTRO producto, la fila toma el IVA según el
+// producto (uno que no lleva IVA en la venta, ej. libros, arranca exento; ver alicuotaParaProducto).
+// Volver a elegir el mismo (ej. tras editarlo) no pisa el IVA que la fila ya tiene.
+export function aplicarCambiosItemFacturaCompra(
+  item: ItemFacturaCompraUI,
+  cambios: Partial<ItemFacturaCompraUI>,
+  ivaComprobante: AlicuotaIvaCompra,
+): ItemFacturaCompraUI {
+  const sig = { ...item, ...cambios }
+  if (cambios.productoId && cambios.productoId !== item.productoId && cambios.productoPrecio && cambios.ivaAlicuota === undefined) {
+    sig.ivaAlicuota = alicuotaParaProducto(cambios.productoPrecio.iva_porcentaje, ivaComprobante)
+  }
+  return sig
 }

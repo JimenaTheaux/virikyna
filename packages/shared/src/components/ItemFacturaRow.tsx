@@ -4,7 +4,12 @@ import type { Proveedor, UbicacionStock } from '../../types/database'
 import type { ProductoConRelaciones } from '../../lib/inventario'
 import { formatCurrency } from '../../lib/format'
 import { MAYUSCULAS } from '../../lib/productoTexto'
-import { totalItemFacturaCompra, type ItemFacturaCompraUI } from '../../lib/facturasCompra'
+import {
+  aAlicuotaIvaCompra,
+  totalItemFacturaCompra,
+  type AlicuotaIvaCompra,
+  type ItemFacturaCompraUI,
+} from '../../lib/facturasCompra'
 import type { CambioPrecioFactura } from '../../lib/precios'
 import { selectClass } from './FormField'
 import { MontoInput } from './MontoInput'
@@ -71,6 +76,8 @@ type Props = {
   // Ver useItemFacturaBusqueda: foco en "Cód. barras" y avance con el lector.
   focoCodigo?: number
   onAvanzar?: () => void
+  // docs/79: IVA del comprobante, para la fila que todavía no tiene el suyo.
+  ivaComprobante: AlicuotaIvaCompra
   onChange: (cambios: Partial<ItemFacturaCompraUI>) => void
   onEliminar: () => void
 }
@@ -92,6 +99,30 @@ function tabAFilaSiguiente(onAvanzar?: () => void) {
 }
 
 const cellSelectClass = `${selectClass} !rounded !border-transparent !bg-transparent !px-2 !py-1.5 focus:!border-accent focus:!bg-surface`
+
+// docs/79: IVA de la fila (21 % o exento). Una exenta se ve en ámbar para que no pase de largo.
+function CeldaIva({
+  item,
+  index,
+  ivaComprobante,
+  onChange,
+}: Pick<Props, 'item' | 'index' | 'ivaComprobante' | 'onChange'>) {
+  const valor = item.ivaAlicuota ?? ivaComprobante
+  return (
+    <td className="px-2 py-1.5 align-top">
+      <select
+        value={String(valor)}
+        onChange={(e) => onChange({ ivaAlicuota: aAlicuotaIvaCompra(e.target.value) })}
+        aria-label={`IVA del ítem ${index + 1}`}
+        title={valor === 0 ? 'Exento: este ítem no suma IVA' : 'IVA 21%'}
+        className={`${cellSelectClass} ${valor === 0 ? '!text-badge-amber-text' : ''}`}
+      >
+        <option value="21">21%</option>
+        <option value="0">Exento</option>
+      </select>
+    </td>
+  )
+}
 
 // Fila de ítem de una factura de compra, en formato planilla (una <tr>, celdas editables inline)
 // — la presentación de escritorio (Local y Gestión). Toda la lógica de búsqueda/escaneo/alta vive
@@ -115,6 +146,7 @@ function FilaArticulo({
   cambioPrecio,
   focoCodigo,
   onAvanzar,
+  ivaComprobante,
   onChange,
   onEliminar,
 }: Omit<Props, 'servicios'>) {
@@ -224,6 +256,7 @@ function FilaArticulo({
             className={cellInputRightClass}
           />
         </td>
+        <CeldaIva item={item} index={index} ivaComprobante={ivaComprobante} onChange={onChange} />
         <td className="px-2 py-1.5 align-top">
           <select
             value={item.ubicacion}
@@ -274,7 +307,7 @@ function FilaArticulo({
 
       {hayAviso && (
         <tr className={`border-b border-line last:border-b-0 ${fondoError}`}>
-          <td colSpan={9} className="px-2 pb-2">
+          <td colSpan={10} className="px-2 pb-2">
             {inactivo && (
               <AvisoProductoInactivoFactura
                 nombre={item.descripcion}
@@ -310,6 +343,7 @@ function FilaServicio({
   conError = false,
   focoCodigo,
   onAvanzar,
+  ivaComprobante,
   onChange,
   onEliminar,
 }: Omit<Props, 'servicios'>) {
@@ -358,6 +392,7 @@ function FilaServicio({
           className={cellInputRightClass}
         />
       </td>
+      <CeldaIva item={item} index={index} ivaComprobante={ivaComprobante} onChange={onChange} />
       <td className="px-2 py-1.5 align-top">
         <select
           value={item.ubicacion}

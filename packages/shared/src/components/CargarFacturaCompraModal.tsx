@@ -10,7 +10,9 @@ import type {
   TipoCompra,
 } from '../../types/database'
 import {
+  alicuotaComunItems,
   alicuotaDefault,
+  aplicarCambiosItemFacturaCompra,
   cargarFacturaCompra,
   cargarFacturaCompraContado,
   calcularTotalesFacturaCompra,
@@ -86,22 +88,24 @@ const LETRAS: LetraComprobanteCompra[] = ['A', 'B', 'R', 'X']
 
 const COLUMNAS_ITEMS = [
   { label: 'Cód. barras', align: 'left', width: '15%' },
-  { label: 'Producto', align: 'left', width: '22%' },
-  { label: 'Marca', align: 'left', width: '15%' },
+  { label: 'Producto', align: 'left', width: '19%' },
+  { label: 'Marca', align: 'left', width: '13%' },
   { label: 'Cant.', align: 'right', width: '7%' },
   { label: 'P. unitario', align: 'right', width: '10%' },
   { label: 'Desc. %', align: 'right', width: '6%' },
-  { label: 'Depósito', align: 'left', width: '10%' },
-  { label: 'Subtotal', align: 'right', width: '11%' },
+  { label: 'IVA', align: 'left', width: '8%' }, // docs/79
+  { label: 'Depósito', align: 'left', width: '9%' },
+  { label: 'Subtotal', align: 'right', width: '9%' },
   { label: '', align: 'center', width: '4%' },
 ] as const
 
 // Servicios (docs/53): sin código, producto, marca ni cantidad. Mismas columnas de importe,
 // descuento, depósito y subtotal que artículos, para que el pie de totales se lea igual.
 const COLUMNAS_SERVICIOS = [
-  { label: 'Descripción', align: 'left', width: '55%' },
+  { label: 'Descripción', align: 'left', width: '47%' },
   { label: 'Importe s/IVA', align: 'right', width: '12%' },
   { label: 'Desc. %', align: 'right', width: '7%' },
+  { label: 'IVA', align: 'left', width: '8%' }, // docs/79
   { label: 'Depósito', align: 'left', width: '11%' },
   { label: 'Subtotal', align: 'right', width: '11%' },
   { label: '', align: 'center', width: '4%' },
@@ -371,11 +375,17 @@ export function CargarFacturaCompraModal({
       sig.delete(key)
       return sig
     })
-    setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...cambios } : it)))
+    setItems((prev) => prev.map((it) => (it.key === key ? aplicarCambiosItemFacturaCompra(it, cambios, ivaAlicuota) : it)))
+  }
+
+  // docs/79: el IVA del comprobante (selector del pie o cambio de tipo) se aplica a TODAS las filas.
+  function aplicarIvaATodas(a: AlicuotaIvaCompra) {
+    setIvaAlicuota(a)
+    setItems((prev) => prev.map((it) => ({ ...it, ivaAlicuota: a })))
   }
 
   function agregarItem() {
-    const nuevo = nuevoItemFacturaCompraUI()
+    const nuevo = nuevoItemFacturaCompraUI(ivaAlicuota)
     setDirty(true)
     setItems((prev) => [...prev, nuevo])
     setFoco((prev) => ({ key: nuevo.key, n: (prev?.n ?? 0) + 1 }))
@@ -402,11 +412,15 @@ export function CargarFacturaCompraModal({
   const {
     subtotalSinIva: subtotalPreview,
     descuento: descuentoPreview,
+    netoGravado: netoGravadoPreview,
+    netoExento: netoExentoPreview,
     iva: ivaPreview,
     ajuste: ajustePreview,
     total: totalPreview,
     saldoPendiente: saldoPendientePreview,
   } = calcularTotalesFacturaCompra(items, ivaAlicuota, ajusteRedondeo)
+  // docs/79: null = filas con IVA distinto ("Mixto"); con eso el pie muestra el desglose.
+  const ivaComun = alicuotaComunItems(items, ivaAlicuota)
   const cambiosPrecio = cambiosPrecioFactura(items, tipoComprobante, proveedorId, proveedores)
   // docs/55: 'suma' (factura, remito…), 'resta' (NC con devolución) o null (servicios, NC sin devolución).
   const accionStock = accionStockFacturaCompra({ tipoComprobante, tipoCompra, devuelveMercaderia })
@@ -414,7 +428,7 @@ export function CargarFacturaCompraModal({
   // Cambiar el tipo vuelve la alícuota al default del tipo nuevo (docs/45); después se cambia a mano.
   function cambiarTipo(tipo: TipoComprobanteCompra) {
     setTipoComprobante(tipo)
-    setIvaAlicuota(alicuotaDefault(tipo))
+    aplicarIvaATodas(alicuotaDefault(tipo)) // docs/79: a todas las filas
     if (tipo !== 'nota_credito') setDevuelveMercaderia(false)
     // docs/57: una NC no se paga de contado.
     if (tipo === 'nota_credito') setFormaPago('cuenta_corriente')
@@ -429,7 +443,7 @@ export function CargarFacturaCompraModal({
   }
 
   function aplicarTipoCompra(tipo: TipoCompra) {
-    const fila = nuevoItemFacturaCompraUI()
+    const fila = nuevoItemFacturaCompraUI(ivaAlicuota)
     setTipoCompraPendiente(null)
     setTipoCompra(tipo)
     if (tipo === 'servicios') setDevuelveMercaderia(false)
@@ -676,10 +690,11 @@ export function CargarFacturaCompraModal({
             <div className="flex items-end gap-stack-lg">
               {/* Fuera del <form>: onChangeCapture no lo ve, marca "hay cambios" a mano. */}
               <SelectorAlicuotaIva
-                value={ivaAlicuota}
+                value={ivaComun ?? ivaAlicuota}
+                mixto={ivaComun === null}
                 onChange={(a) => {
                   setDirty(true)
-                  setIvaAlicuota(a)
+                  aplicarIvaATodas(a)
                 }}
               />
               <div>
@@ -690,8 +705,21 @@ export function CargarFacturaCompraModal({
                 <p className="font-sans text-label-md text-ink-soft">Descuento</p>
                 <p className="font-sans text-body-md text-ink">{formatCurrency(descuentoPreview)}</p>
               </div>
+              {/* docs/79: con filas mezcladas, sobre qué se calculó el IVA. */}
+              {ivaComun === null && (
+                <>
+                  <div>
+                    <p className="font-sans text-label-md text-ink-soft">Gravado 21%</p>
+                    <p className="font-sans text-body-md text-ink">{formatCurrency(netoGravadoPreview)}</p>
+                  </div>
+                  <div>
+                    <p className="font-sans text-label-md text-ink-soft">Exento</p>
+                    <p className="font-sans text-body-md text-ink">{formatCurrency(netoExentoPreview)}</p>
+                  </div>
+                </>
+              )}
               <div>
-                <p className="font-sans text-label-md text-ink-soft">{etiquetaAlicuotaIva(ivaAlicuota)}</p>
+                <p className="font-sans text-label-md text-ink-soft">{etiquetaAlicuotaIva(ivaComun ?? 21)}</p>
                 <p className="font-sans text-body-md text-ink">{formatCurrency(ivaPreview)}</p>
               </div>
               {/* docs/71: fuera del <form> como el IVA (marca dirty a mano). Suma o resta al total final. */}
@@ -1028,6 +1056,7 @@ export function CargarFacturaCompraModal({
                   cambioPrecio={cambiosPrecio.get(item.key)}
                   focoCodigo={foco?.key === item.key ? foco.n : 0}
                   onAvanzar={() => avanzarDesde(item.key)}
+                  ivaComprobante={ivaAlicuota}
                   onChange={(cambios) => actualizarItem(item.key, cambios)}
                   onEliminar={() => eliminarItem(item.key)}
                 />

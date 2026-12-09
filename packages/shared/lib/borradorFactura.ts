@@ -100,7 +100,8 @@ export async function restaurarBorradorFactura(
 
   const productos = new Map(((productosRes.data ?? []) as ProductoActual[]).map((p) => [p.id, p]))
   const items = guardado.items.map((it): ItemFacturaCompraUI => {
-    const base: ItemFacturaCompraUI = { ...nuevoItemFacturaCompraUI(), ...it, productoPrecio: null }
+    // docs/79: un borrador viejo no tiene IVA por fila: toma el del comprobante.
+    const base: ItemFacturaCompraUI = { ...nuevoItemFacturaCompraUI(guardado.ivaAlicuota), ...it, productoPrecio: null }
     if (!it.productoId) return base
     const p = productos.get(it.productoId)
     if (!p) {

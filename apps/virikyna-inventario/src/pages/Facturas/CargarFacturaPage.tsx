@@ -17,7 +17,9 @@ import {
   AJUSTE_REDONDEO_LABEL,
   MONTO_INVALIDO,
   MontoInput,
+  alicuotaComunItems,
   alicuotaDefault,
+  aplicarCambiosItemFacturaCompra,
   AvisoComprobanteDuplicado,
   AvisosBorrador,
   BottomSheet,
@@ -210,11 +212,17 @@ export function CargarFacturaPage() {
       const { [key]: _resuelto, ...resto } = prev
       return resto
     })
-    setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...cambios } : it)))
+    setItems((prev) => prev.map((it) => (it.key === key ? aplicarCambiosItemFacturaCompra(it, cambios, ivaAlicuota) : it)))
+  }
+
+  // docs/79: el IVA del comprobante (selector o cambio de tipo) se aplica a TODOS los ítems.
+  function aplicarIvaATodos(a: AlicuotaIvaCompra) {
+    setIvaAlicuota(a)
+    setItems((prev) => prev.map((it) => ({ ...it, ivaAlicuota: a })))
   }
 
   function agregarItem() {
-    const nuevo = nuevoItemFacturaCompraUI()
+    const nuevo = nuevoItemFacturaCompraUI(ivaAlicuota)
     setDirty(true)
     setItems((prev) => [...prev, nuevo])
     setFoco((prev) => ({ key: nuevo.key, n: (prev?.n ?? 0) + 1 }))
@@ -237,11 +245,15 @@ export function CargarFacturaPage() {
   const {
     subtotalSinIva: subtotalPreview,
     descuento: descuentoPreview,
+    netoGravado: netoGravadoPreview,
+    netoExento: netoExentoPreview,
     iva: ivaPreview,
     ajuste: ajustePreview,
     total: totalPreview,
     saldoPendiente: saldoPendientePreview,
   } = calcularTotalesFacturaCompra(items, ivaAlicuota, ajusteRedondeo)
+  // docs/79: null = ítems con IVA distinto ("Mixto"); con eso el resumen muestra el desglose.
+  const ivaComun = alicuotaComunItems(items, ivaAlicuota)
   const cambiosPrecio = cambiosPrecioFactura(items, tipoComprobante, proveedorId, proveedores)
   // docs/55: 'suma' (factura, remito…), 'resta' (NC con devolución) o null (servicios, NC sin devolución).
   const accionStock = accionStockFacturaCompra({ tipoComprobante, tipoCompra, devuelveMercaderia })
@@ -324,7 +336,7 @@ export function CargarFacturaPage() {
   // Cambiar el tipo vuelve la alícuota al default del tipo nuevo (docs/45); después se cambia a mano.
   function cambiarTipo(tipo: TipoComprobanteCompra) {
     setTipoComprobante(tipo)
-    setIvaAlicuota(alicuotaDefault(tipo))
+    aplicarIvaATodos(alicuotaDefault(tipo)) // docs/79: a todos los ítems
     if (tipo !== 'nota_credito') setDevuelveMercaderia(false)
     // docs/57: una NC no se paga de contado.
     if (tipo === 'nota_credito') setFormaPago('cuenta_corriente')
@@ -342,7 +354,7 @@ export function CargarFacturaPage() {
     setTipoCompraPendiente(null)
     setTipoCompra(tipo)
     if (tipo === 'servicios') setDevuelveMercaderia(false)
-    setItems([nuevoItemFacturaCompraUI()])
+    setItems([nuevoItemFacturaCompraUI(ivaAlicuota)])
     setErroresItems({})
     setAviso(null)
     setDirty(true)
@@ -761,6 +773,7 @@ export function CargarFacturaPage() {
               onChange={(cambios) => actualizarItem(item.key, cambios)}
               onEliminar={() => eliminarItem(item.key)}
               onAvanzar={() => avanzarDesde(item.key)}
+              ivaComprobante={ivaAlicuota}
             />
           ))}
         </div>
@@ -777,7 +790,12 @@ export function CargarFacturaPage() {
         <div className="rounded-lg border border-line bg-surface p-4">
           {/* Dentro del <form>: el cambio lo marca onChangeCapture, como el resto de los campos. */}
           <div className="mb-stack-sm">
-            <SelectorAlicuotaIva value={ivaAlicuota} onChange={setIvaAlicuota} size="touch" />
+            <SelectorAlicuotaIva
+              value={ivaComun ?? ivaAlicuota}
+              mixto={ivaComun === null}
+              onChange={aplicarIvaATodos}
+              size="touch"
+            />
           </div>
           <div className="flex justify-between font-sans text-body-md text-ink-soft">
             <span>Subtotal (sin IVA)</span>
@@ -787,8 +805,20 @@ export function CargarFacturaPage() {
             <span>Descuento aplicado</span>
             <span>{formatCurrency(descuentoPreview)}</span>
           </div>
+          {ivaComun === null && (
+            <>
+              <div className="mt-1 flex justify-between font-sans text-body-md text-ink-soft">
+                <span>Neto gravado 21%</span>
+                <span>{formatCurrency(netoGravadoPreview)}</span>
+              </div>
+              <div className="mt-1 flex justify-between font-sans text-body-md text-ink-soft">
+                <span>Exento</span>
+                <span>{formatCurrency(netoExentoPreview)}</span>
+              </div>
+            </>
+          )}
           <div className="mt-1 flex justify-between font-sans text-body-md text-ink-soft">
-            <span>{etiquetaAlicuotaIva(ivaAlicuota)}</span>
+            <span>{etiquetaAlicuotaIva(ivaComun ?? 21)}</span>
             <span>{formatCurrency(ivaPreview)}</span>
           </div>
           {/* docs/71: suma o resta al total final, fuera del IVA. Dentro del <form> (onChangeCapture). */}

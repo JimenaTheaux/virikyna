@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   aAlicuotaIvaCompra,
+  alicuotaComunItems,
   alicuotaDefault,
+  alicuotaParaProducto,
   calcularTotalesFacturaCompra,
   etiquetaAlicuotaIva,
   ivaDeCompra,
@@ -32,6 +34,8 @@ test('totales con 21 %: mismos números que el RPC (docs/45, casos 1 y 7)', () =
   assert.deepEqual(calcularTotalesFacturaCompra([item('2', '500')], 21), {
     subtotalSinIva: 1000,
     descuento: 0,
+    netoGravado: 1000,
+    netoExento: 0,
     iva: 210,
     ajuste: 0,
     total: 1210,
@@ -91,4 +95,49 @@ test('etiquetas y lectura de la base', () => {
   assert.equal(etiquetaAlicuotaIva('0.00'), 'Exento')
   assert.equal(aAlicuotaIvaCompra('0.00'), 0)
   assert.equal(aAlicuotaIvaCompra('21.00'), 21)
+})
+
+// docs/79: IVA por ítem. Mismos números que docs/79b (T1): 1000 con IVA + 2 × 500 exento +
+// 333,33 − 10 % con IVA (300,00) → sin IVA 2300, neto gravado 1300, IVA 273, total 2573.
+const conIva = (it: ReturnType<typeof item>, ivaAlicuota: 21 | 0) => ({ ...it, ivaAlicuota })
+
+test('docs/79: factura mixta, IVA sobre el neto gravado (igual que el RPC)', () => {
+  const items = [conIva(item('1', '1000'), 21), conIva(item('2', '500'), 0), conIva(item('1', '333.33', '10'), 21)]
+  const r = calcularTotalesFacturaCompra(items, 21)
+  assert.equal(r.subtotalSinIva, 2300)
+  assert.equal(r.netoGravado, 1300)
+  assert.equal(r.netoExento, 1000)
+  assert.equal(r.iva, 273)
+  assert.equal(r.total, 2573)
+  // El comprobante en exento no pisa las filas que tienen la suya.
+  assert.equal(calcularTotalesFacturaCompra(items, 0).iva, 273)
+})
+
+test('docs/79: filas sin alícuota propia usan la del comprobante (borradores viejos)', () => {
+  assert.equal(calcularTotalesFacturaCompra([item('2', '500')], 21).iva, 210)
+  assert.equal(calcularTotalesFacturaCompra([item('2', '500')], 0).iva, 0)
+  assert.equal(calcularTotalesFacturaCompra([item('2', '500'), conIva(item('1', '100'), 21)], 0).iva, 21)
+})
+
+test('docs/79: todo en una alícuota da lo mismo que antes', () => {
+  const items = [conIva(item('3', '123.45'), 21), conIva(item('1', '999.99'), 21)]
+  const r = calcularTotalesFacturaCompra(items, 21)
+  assert.equal(r.iva, ivaDeCompra(r.subtotalSinIva, 21)) // 1370,34 → 287,77 (docs/79b T3)
+  assert.equal(r.iva, 287.77)
+})
+
+test('docs/79: alicuotaComunItems → valor común o null (Mixto); filas en blanco no cuentan', () => {
+  assert.equal(alicuotaComunItems([conIva(item('1', '1'), 21), conIva(item('1', '1'), 21)], 0), 21)
+  assert.equal(alicuotaComunItems([conIva(item('1', '1'), 21), conIva(item('1', '1'), 0)], 21), null)
+  assert.equal(alicuotaComunItems([conIva(item('1', '1'), 21), conIva(item('1', '1', '0', ' '), 0)], 21), 21)
+  assert.equal(alicuotaComunItems([], 0), 0)
+  assert.equal(alicuotaComunItems([item('1', '1')], 21), 21)
+})
+
+test('docs/79: producto que no lleva IVA arranca exento; el resto, con la del comprobante', () => {
+  assert.equal(alicuotaParaProducto(0, 21), 0)
+  assert.equal(alicuotaParaProducto(21, 21), 21)
+  assert.equal(alicuotaParaProducto(21, 0), 0)
+  assert.equal(alicuotaParaProducto(null, 21), 21)
+  assert.equal(alicuotaParaProducto(undefined, 21), 21)
 })

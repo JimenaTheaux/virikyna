@@ -94,6 +94,9 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
   // Columna "Dto." solo si algún ítem tiene descuento: el subtotal ya trae el % restado y sin la
   // columna no se entiende por qué no da cantidad × precio.
   const conDescuento = !servicios && items.some((it) => Number(it.descuento_porcentaje) > 0)
+  // docs/79: ítems con IVA y exentos → columna IVA y desglose del neto.
+  const ivaMixto = Boolean(facturaActual.iva_mixto)
+  const netoGravado = items.filter((it) => Number(it.iva_alicuota) > 0).reduce((acc, it) => acc + Number(it.precio_total_sin_iva), 0)
 
   // `silencioso`: al volver de minimizado (docs/73) se releen los datos sin pasar por "Cargando...",
   // así la tabla no se vacía y el scroll queda donde estaba.
@@ -248,8 +251,22 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
           <p className="text-ink-soft">
             Subtotal sin IVA: <span className="tabular-nums text-ink">{formatCurrency(facturaActual.total_sin_iva)}</span>
           </p>
+          {ivaMixto && !loading && (
+            <>
+              <p className="text-ink-soft">
+                Neto gravado 21%: <span className="tabular-nums text-ink">{formatCurrency(netoGravado)}</span>
+              </p>
+              <p className="text-ink-soft">
+                Exento:{' '}
+                <span className="tabular-nums text-ink">
+                  {formatCurrency(Math.round((Number(facturaActual.total_sin_iva) - netoGravado) * 100) / 100)}
+                </span>
+              </p>
+            </>
+          )}
           <p className="text-ink-soft">
             {etiquetaAlicuotaIva(facturaActual.iva_alicuota)}
+            {ivaMixto && ' (mixto)'}
             {Number(facturaActual.iva_alicuota) > 0 && (
               <>
                 : <span className="tabular-nums text-ink">{formatCurrency(facturaActual.iva)}</span>
@@ -293,13 +310,14 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
                   {!servicios && <th className="px-4 py-2 text-right">Cant.</th>}
                   <th className="px-4 py-2 text-right">{servicios ? 'Importe' : 'Precio unit.'}</th>
                   {conDescuento && <th className="px-4 py-2 text-right">Dto.</th>}
+                  {ivaMixto && <th className="px-4 py-2">IVA</th>}
                   <th className="px-4 py-2 text-right">Subtotal</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && (
                   <tr>
-                    <td className="px-4 py-4 text-ink-soft" colSpan={servicios ? 3 : conDescuento ? 5 : 4}>
+                    <td className="px-4 py-4 text-ink-soft" colSpan={(servicios ? 3 : conDescuento ? 5 : 4) + (ivaMixto ? 1 : 0)}>
                       Cargando...
                     </td>
                   </tr>
@@ -322,6 +340,11 @@ export function FacturaCompraDetalleModal({ factura, proveedorNombre, onClose, o
                           {Number(it.descuento_porcentaje) > 0
                             ? `${Number(it.descuento_porcentaje).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`
                             : '—'}
+                        </td>
+                      )}
+                      {ivaMixto && (
+                        <td className={`px-4 py-2 ${Number(it.iva_alicuota) > 0 ? 'text-ink-soft' : 'text-badge-amber-text'}`}>
+                          {Number(it.iva_alicuota) > 0 ? '21%' : 'Exento'}
                         </td>
                       )}
                       <td className="px-4 py-2 text-right tabular-nums text-ink">{formatCurrency(it.precio_total_sin_iva)}</td>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Proveedor, RolUsuario, UbicacionStock } from '@virikyna/shared'
 import {
+  aAlicuotaIvaCompra,
   AvisoCambioPrecioFactura,
   AvisoCodigoFactura,
   AvisoItemLibreFactura,
@@ -11,6 +12,7 @@ import {
   SugerenciasProductoFactura,
   totalItemFacturaCompra,
   useItemFacturaBusqueda,
+  type AlicuotaIvaCompra,
   type CambioPrecioFactura,
   type ItemFacturaCompraUI,
 } from '@virikyna/shared'
@@ -34,8 +36,27 @@ type Props = {
   // Ver useItemFacturaBusqueda: foco en "Cód. barras" y avance con el lector.
   focoCodigo?: number
   onAvanzar: () => void
+  // docs/79: IVA del comprobante, para el ítem que todavía no tiene el suyo.
+  ivaComprobante: AlicuotaIvaCompra
   onChange: (cambios: Partial<ItemFacturaCompraUI>) => void
   onEliminar: () => void
+}
+
+// docs/79: IVA del ítem (21 % o exento). Exento en ámbar para que no pase de largo.
+function CampoIva({ item, ivaComprobante, onChange }: Pick<Props, 'item' | 'ivaComprobante' | 'onChange'>) {
+  const valor = item.ivaAlicuota ?? ivaComprobante
+  return (
+    <Field label="IVA">
+      <select
+        value={String(valor)}
+        onChange={(e) => onChange({ ivaAlicuota: aAlicuotaIvaCompra(e.target.value) })}
+        className={`${selectClass} ${valor === 0 ? 'text-badge-amber-text' : ''}`}
+      >
+        <option value="21">IVA 21%</option>
+        <option value="0">Exento</option>
+      </select>
+    </Field>
+  )
 }
 
 // Botón de escaneo con la altura de los inputs (~56px) para que sea cómodo de tocar con el dedo.
@@ -64,6 +85,7 @@ function TarjetaArticulo({
   cambioPrecio,
   focoCodigo,
   onAvanzar,
+  ivaComprobante,
   onChange,
   onEliminar,
 }: Omit<Props, 'servicios'>) {
@@ -206,17 +228,18 @@ function TarjetaArticulo({
               className={inputClass}
             />
           </Field>
-          <Field label="Depósito">
-            <select
-              value={item.ubicacion}
-              onChange={(e) => onChange({ ubicacion: e.target.value as UbicacionStock })}
-              className={selectClass}
-            >
-              <option value="local">Local</option>
-              <option value="deposito">Depósito</option>
-            </select>
-          </Field>
+          <CampoIva item={item} ivaComprobante={ivaComprobante} onChange={onChange} />
         </div>
+        <Field label="Depósito">
+          <select
+            value={item.ubicacion}
+            onChange={(e) => onChange({ ubicacion: e.target.value as UbicacionStock })}
+            className={selectClass}
+          >
+            <option value="local">Local</option>
+            <option value="deposito">Depósito</option>
+          </select>
+        </Field>
 
         <p className="text-right font-sans text-label-bold text-ink">
           Subtotal: {formatCurrency(totalItemFacturaCompra(item))}
@@ -244,7 +267,16 @@ function TarjetaArticulo({
 // Ítem de una factura de servicios (docs/53): descripción, importe sin IVA (precioUnitarioSinIva),
 // descuento %, depósito (informativo: dónde se recibió o gestionó, no mueve stock) y subtotal.
 // La cantidad no se muestra: queda en 1 y cargarFacturaCompra la manda así.
-function TarjetaServicio({ item, index, puedeEliminar, error, focoCodigo, onChange, onEliminar }: Omit<Props, 'servicios'>) {
+function TarjetaServicio({
+  item,
+  index,
+  puedeEliminar,
+  error,
+  focoCodigo,
+  ivaComprobante,
+  onChange,
+  onEliminar,
+}: Omit<Props, 'servicios'>) {
   const descripcionRef = useRef<HTMLInputElement>(null)
   // Mismo pedido de foco que la tarjeta de artículos ("Agregar ítem"), en el primer campo.
   useEffect(() => {
@@ -314,6 +346,8 @@ function TarjetaServicio({ item, index, puedeEliminar, error, focoCodigo, onChan
             />
           </Field>
         </div>
+
+        <CampoIva item={item} ivaComprobante={ivaComprobante} onChange={onChange} />
 
         <Field label="Depósito" hint="Dónde se recibió o gestionó. No mueve stock.">
           <select

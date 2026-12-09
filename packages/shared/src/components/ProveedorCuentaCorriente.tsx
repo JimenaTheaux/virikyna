@@ -353,7 +353,10 @@ export function ProveedorCuentaCorriente({
           contenido: (
             <>
               {nc ? negativo(Number(c.total)) : formatCurrency(Number(c.total))}
-              <span className="block text-label-md font-normal text-ink-soft">{etiquetaCortaAlicuotaIva(c.iva_alicuota)}</span>
+              <span className="block text-label-md font-normal text-ink-soft">
+                {/* docs/79: ítems con IVA y exentos */}
+                {c.iva_mixto ? 'IVA mixto' : etiquetaCortaAlicuotaIva(c.iva_alicuota)}
+              </span>
             </>
           ),
         }
