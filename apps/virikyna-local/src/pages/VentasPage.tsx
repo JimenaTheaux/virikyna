@@ -595,17 +595,18 @@ export function VentasPage() {
 
       <div className="flex flex-1 gap-stack-md overflow-hidden">
         <section className="flex flex-1 flex-col overflow-hidden rounded-lg bg-surface p-card shadow-sm">
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="font-display text-headline-lg text-accent-darker">Ventas</h1>
-              <p className="mt-1 font-sans text-body-md text-ink-soft">
+          {/* Encabezado en una sola línea: el alto de la pantalla es para el buscador y el carrito. */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-baseline gap-3">
+              <h1 className="font-display text-headline-md text-accent-darker">Ventas</h1>
+              <p className="truncate font-sans text-body-md text-ink-soft">
                 {activeTicket.cliente ? activeTicket.cliente.nombre : 'Consumidor final'}
               </p>
             </div>
             <ClienteSelector cliente={activeTicket.cliente} onChange={setCliente} />
           </div>
 
-          <div className="mt-stack-md">
+          <div className="mt-stack-sm">
             <ProductoBusqueda
               inputRef={searchInputRef}
               controlRef={buscadorRef}
@@ -630,89 +631,93 @@ export function VentasPage() {
           />
         </section>
 
-        <aside className="flex w-[340px] flex-shrink-0 flex-col overflow-y-auto rounded-lg bg-surface p-card-sm shadow-sm">
-          <p className="text-right font-sans text-label-bold text-ink-soft">TOTAL A PAGAR</p>
-          <p className="text-right font-display text-display-total text-accent-darker">{formatCurrency(total)}</p>
-          {(activeTicket.descuentoPorcentaje > 0 || activeTicket.recargoPorcentaje > 0) && (
-            <div className="mt-1 flex flex-col items-end gap-0.5 font-sans text-label-md text-ink-soft">
-              <p>Subtotal {formatCurrency(subtotal)}</p>
-              <div className="flex gap-2">
-                {activeTicket.descuentoPorcentaje > 0 && (
-                  <span className="rounded bg-accent-light px-2 py-0.5 text-accent-darker">
-                    Desc. {activeTicket.descuentoPorcentaje}%
-                  </span>
-                )}
-                {activeTicket.recargoPorcentaje > 0 && (
-                  <span className="rounded bg-error/10 px-2 py-0.5 text-error">Rec. {activeTicket.recargoPorcentaje}%</span>
-                )}
+        <aside className="flex w-[340px] flex-shrink-0 flex-col overflow-hidden rounded-lg bg-surface shadow-sm">
+          {/* Lo de arriba scrollea si la pantalla es baja; COBRAR queda fijo abajo, siempre a la vista. */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-card-sm pt-card-sm">
+            <p className="text-right font-sans text-label-bold text-ink-soft">TOTAL A PAGAR</p>
+            <p className="text-right font-display text-display-total text-accent-darker">{formatCurrency(total)}</p>
+            {(activeTicket.descuentoPorcentaje > 0 || activeTicket.recargoPorcentaje > 0) && (
+              <div className="mt-1 flex flex-col items-end gap-0.5 font-sans text-label-md text-ink-soft">
+                <p>Subtotal {formatCurrency(subtotal)}</p>
+                <div className="flex gap-2">
+                  {activeTicket.descuentoPorcentaje > 0 && (
+                    <span className="rounded bg-accent-light px-2 py-0.5 text-accent-darker">
+                      Desc. {activeTicket.descuentoPorcentaje}%
+                    </span>
+                  )}
+                  {activeTicket.recargoPorcentaje > 0 && (
+                    <span className="rounded bg-error/10 px-2 py-0.5 text-error">Rec. {activeTicket.recargoPorcentaje}%</span>
+                  )}
+                </div>
               </div>
+            )}
+
+            <div className="mt-2">
+              <FormaPagoSelector
+                value={activeTicket.formaPago}
+                disponibleCuentaCorriente={activeTicket.cliente !== null}
+                onChange={elegirFormaPago}
+                onCombinado={() => setPagoCombinadoModalOpen(true)}
+              />
+              {/* Regla del buscador (docs/04, módulo 3): las letras son atajos solo con el foco afuera. */}
+              <p
+                aria-live="polite"
+                className={`mt-1 text-right font-sans text-label-md ${atajosActivos ? 'text-accent-darker' : 'text-ink-soft'}`}
+              >
+                {atajosActivos ? 'Atajos activos (E T Q Z C · D R)' : 'Esc en el buscador vacío para usar atajos'}
+              </p>
             </div>
-          )}
 
-          <div className="mt-2">
-            <FormaPagoSelector
-              value={activeTicket.formaPago}
-              disponibleCuentaCorriente={activeTicket.cliente !== null}
-              onChange={elegirFormaPago}
-              onCombinado={() => setPagoCombinadoModalOpen(true)}
-            />
-            {/* Regla del buscador (docs/04, módulo 3): las letras son atajos solo con el foco afuera. */}
-            <p
-              aria-live="polite"
-              className={`mt-1 text-right font-sans text-label-md ${atajosActivos ? 'text-accent-darker' : 'text-ink-soft'}`}
-            >
-              {atajosActivos ? 'Atajos activos (E T Q Z C · D R)' : 'Esc en el buscador vacío para usar atajos'}
-            </p>
+            <div className="mt-2">
+              <input
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                placeholder="Nota (opcional)"
+                className="w-full rounded border border-line bg-surface px-3 py-1.5 font-sans text-body-md text-ink outline-none placeholder:text-ink-soft focus:border-accent"
+              />
+            </div>
+
+            {error && (
+              <p className="mt-2 rounded bg-error/10 px-4 py-2 font-sans text-body-md text-error">{error}</p>
+            )}
+
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setDescuentoModalOpen(true)}
+                disabled={confirmandoId !== null}
+                className="rounded-lg border border-line px-4 py-2 font-sans text-label-bold text-ink-soft hover:border-accent disabled:opacity-50"
+              >
+                Descuento (D)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecargoModalOpen(true)}
+                disabled={confirmandoId !== null}
+                className="rounded-lg border border-line px-4 py-2 font-sans text-label-bold text-ink-soft hover:border-accent disabled:opacity-50"
+              >
+                Recargo (R)
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaciarConfirmOpen(true)}
+                disabled={ticketVacio || confirmandoId !== null}
+                className="rounded-lg border border-error px-4 py-2 font-sans text-label-bold text-error hover:bg-error/10 disabled:opacity-50"
+              >
+                Vaciar ticket
+              </button>
+            </div>
           </div>
-
-          <div className="mt-2">
-            <input
-              value={nota}
-              onChange={(e) => setNota(e.target.value)}
-              placeholder="Nota (opcional)"
-              className="w-full rounded border border-line bg-surface px-3 py-1.5 font-sans text-body-md text-ink outline-none placeholder:text-ink-soft focus:border-accent"
-            />
-          </div>
-
-          {error && (
-            <p className="mt-2 rounded bg-error/10 px-4 py-2 font-sans text-body-md text-error">{error}</p>
-          )}
-
-          <div className="mt-2 grid grid-cols-3 gap-2">
+          <div className="flex-shrink-0 px-card-sm pb-card-sm pt-2">
             <button
               type="button"
-              onClick={() => setDescuentoModalOpen(true)}
-              disabled={confirmandoId !== null}
-              className="rounded-lg border border-line px-4 py-2 font-sans text-label-bold text-ink-soft hover:border-accent disabled:opacity-50"
+              onClick={iniciarCobro}
+              disabled={activeTicket.cart.length === 0 || !activeTicket.formaPago || confirmandoId !== null}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3.5 font-display text-headline-md text-white transition hover:bg-accent-dark disabled:opacity-50"
             >
-              Descuento (D)
-            </button>
-            <button
-              type="button"
-              onClick={() => setRecargoModalOpen(true)}
-              disabled={confirmandoId !== null}
-              className="rounded-lg border border-line px-4 py-2 font-sans text-label-bold text-ink-soft hover:border-accent disabled:opacity-50"
-            >
-              Recargo (R)
-            </button>
-            <button
-              type="button"
-              onClick={() => setVaciarConfirmOpen(true)}
-              disabled={ticketVacio || confirmandoId !== null}
-              className="rounded-lg border border-error px-4 py-2 font-sans text-label-bold text-error hover:bg-error/10 disabled:opacity-50"
-            >
-              Vaciar ticket
+              COBRAR (Enter)
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={iniciarCobro}
-            disabled={activeTicket.cart.length === 0 || !activeTicket.formaPago || confirmandoId !== null}
-            className="mt-2 flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3.5 font-display text-headline-md text-white transition hover:bg-accent-dark disabled:opacity-50"
-          >
-            COBRAR (Enter)
-          </button>
         </aside>
       </div>
 

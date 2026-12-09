@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react'
 import type { Producto } from '@virikyna/shared'
 import { supabase } from '../../lib/supabaseClient'
 import { armarFiltroBusquedaProducto, ProductoLinea, useDebouncedValue } from '@virikyna/shared'
@@ -13,6 +13,14 @@ export type ProductoVenta = Pick<
 export type ProductoBusquedaControl = {
   escribir: (texto: string) => void
 }
+
+// Cuántas coincidencias trae una búsqueda por palabras. La lista scrollea: con 8 se cortaba antes de
+// mostrar todas las de una palabra común.
+const MAX_RESULTADOS = 50
+// Aire entre el fondo de la lista y el borde de la ventana (el pie fijo de deciDATA ocupa 32px).
+const MARGEN_INFERIOR = 56
+// Alto mínimo de la lista aunque la ventana sea muy baja (unos 2 renglones y medio).
+const ALTO_MINIMO_LISTA = 160
 
 const SELECT_PRODUCTO_VENTA = 'id, nombre, marca, descripcion, codigo_barras, codigo_interno, precio_venta'
 
@@ -72,6 +80,33 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
   textoRef.current = texto
   // Solo la última búsqueda parcial pisa los resultados.
   const pedidoRef = useRef(0)
+  // Texto de búsqueda cuyos resultados están en pantalla.
+  const mostradaRef = useRef('')
+  // Lista de resultados: alto máximo = lo que queda de ventana debajo del buscador, con scroll.
+  const listaRef = useRef<HTMLDivElement>(null)
+  const [altoLista, setAltoLista] = useState<number | null>(null)
+  const abierta = texto.trim() !== ''
+
+  useLayoutEffect(() => {
+    if (!abierta) return
+    function medir() {
+      const input = ref.current
+      if (!input) return
+      const libre = window.innerHeight - input.getBoundingClientRect().bottom - MARGEN_INFERIOR
+      setAltoLista(Math.max(ALTO_MINIMO_LISTA, Math.floor(libre)))
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [abierta, ref])
+
+  // Con ↑ ↓ el resultado elegido queda siempre a la vista dentro de la lista.
+  useEffect(() => {
+    if (highlighted < 0) return
+    const fila = listaRef.current?.querySelector<HTMLElement>(`[data-resultado="${highlighted}"]`)
+    fila?.scrollIntoView({ block: 'nearest' })
+  }, [highlighted])
+
 
   useImperativeHandle(controlRef, () => ({
     escribir(t: string) {
@@ -82,9 +117,12 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
 
   // "Buscando..." aparece apenas se tipea (sin esperar el debounce) para que el buscador no se
   // quede mostrando resultados obsoletos mientras el usuario sigue escribiendo.
+  // Si el texto vuelve a ser el de los resultados que ya se ven (tipear y borrar rápido, sin que
+  // cambie el debounce), no hay búsqueda nueva en camino: no se muestra "Buscando...".
   useEffect(() => {
     setHighlighted(-1)
-    if (texto.trim()) setBuscando(true)
+    const q = texto.trim()
+    setBuscando(q !== '' && q !== mostradaRef.current)
   }, [texto])
 
   function buscarParcial(q: string) {
@@ -95,9 +133,10 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
       .eq('estado', 'activo')
       .or(armarFiltroBusquedaProducto(q))
       .order('nombre')
-      .limit(8)
+      .limit(MAX_RESULTADOS)
       .then(({ data }) => {
         if (pedido !== pedidoRef.current) return
+        mostradaRef.current = q
         setResultados((data ?? []) as ProductoVenta[])
         setHighlighted(-1)
         setBuscando(false)
@@ -108,6 +147,7 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
     const q = textoDebounced.trim()
     if (!q) {
       pedidoRef.current++
+      mostradaRef.current = ''
       setResultados([])
       setBuscando(false)
       return
@@ -121,6 +161,7 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
     onElegir(p)
     if (resuelto === undefined || textoRef.current.trim() === resuelto) {
       pedidoRef.current++
+      mostradaRef.current = ''
       setTexto('')
       setResultados([])
     }
@@ -173,6 +214,7 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
         e.preventDefault()
         e.stopPropagation()
         pedidoRef.current++
+        mostradaRef.current = ''
         setTexto('')
         setResultados([])
       }
@@ -191,32 +233,42 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
         aria-label="Buscar producto"
         className={
           ventas
-            ? 'w-full rounded-lg border-2 border-line bg-surface px-5 py-4 font-sans text-body-lg text-ink outline-none focus:border-accent'
+            ? 'w-full rounded-lg border-2 border-line bg-surface px-4 py-2.5 font-sans text-body-lg text-ink outline-none focus:border-accent'
             : 'w-full rounded border border-line bg-surface px-4 py-2.5 font-sans text-body-md text-ink outline-none focus:border-accent'
         }
       />
-      {texto.trim() && (
-        <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-line bg-surface shadow-sm">
+      {abierta && (
+        <div
+          className="absolute z-20 mt-1 flex w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-lg"
+          style={altoLista ? { maxHeight: altoLista } : undefined}
+        >
           {buscando && <p className="px-4 py-3 font-sans text-body-md text-ink-soft">Buscando...</p>}
           {!buscando && resultados.length === 0 && (
             <p className="px-4 py-3 font-sans text-body-md text-ink-soft">Sin resultados.</p>
           )}
+          <div ref={listaRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {resultados.map((p, i) => (
             <button
               key={p.id}
               type="button"
+              data-resultado={i}
+              // Sin foco al clic: el foco sigue en el buscador (Enter y el lector siguen andando).
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => elegir(p)}
               className={[
-                'block w-full px-4 text-left',
-                ventas ? 'py-3' : 'py-2.5',
+                'block w-full border-b border-line/60 px-4 py-2 text-left last:border-0',
                 i === highlighted ? 'bg-accent-light' : 'hover:bg-bg',
               ].join(' ')}
             >
               <ProductoLinea producto={p} precio={p.precio_venta} tamano={ventas ? 'lg' : 'md'} />
             </button>
           ))}
+          </div>
           {!buscando && resultados.length > 0 && (
-            <p className="border-t border-line px-4 py-1.5 font-sans text-label-md text-ink-soft">
+            <p className="flex-shrink-0 border-t border-line bg-bg px-4 py-1.5 font-sans text-label-md text-ink-soft">
+              {resultados.length === MAX_RESULTADOS
+                ? `Primeros ${MAX_RESULTADOS} resultados: escribí más para afinar. `
+                : `${resultados.length} ${resultados.length === 1 ? 'resultado' : 'resultados'}. `}
               Elegí con ↑ ↓ y Enter, o con un clic. Enter solo agrega directo un código exacto.
             </p>
           )}
