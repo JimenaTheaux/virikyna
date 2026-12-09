@@ -1,5 +1,10 @@
 # Novedades de Virikyna Local
 
+## 0.19.0 — diciembre 2026
+
+### Proveedores
+- **Buscador de facturas:** en la pestaña **Facturas de compra** hay un buscador arriba a la derecha. Busca por **nombre del proveedor** o por **número de comprobante** (alcanza con una parte del número; no hace falta poner los ceros de adelante ni el guion).
+
 ## 0.18.0 — diciembre 2026
 
 ### Carga de facturas de proveedores
