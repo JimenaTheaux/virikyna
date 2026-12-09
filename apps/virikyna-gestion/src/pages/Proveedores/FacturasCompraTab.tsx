@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Copy, Eye } from 'lucide-react'
 import type { FacturaCompraSaldo, PayloadBorradorFactura, Proveedor } from '@virikyna/shared'
 import {
   etiquetaComprobanteCompra,
+  filtrarFacturasCompra,
   formatCurrency,
   RowActionsMenu,
   formatFechaCorta,
@@ -14,8 +15,10 @@ import {
   useBorradores,
 } from '@virikyna/shared'
 import { useAlCambiarDatos } from '@virikyna/shared/lib/cambiosDatos'
+import { leerDePagina, recordarEnPagina } from '@virikyna/shared/lib/estadoPagina'
 import { useBandeja } from '@virikyna/shared/src/components/documentos/DocumentosAbiertos'
 import { supabase } from '../../lib/supabaseClient'
+import { SearchInput } from '../../components/SearchInput'
 import { abrirCargaFactura, abrirDetalleFactura } from './documentosFactura'
 import type { FacturaCompraConProveedor } from './types'
 
@@ -28,6 +31,14 @@ export function FacturasCompraTab() {
   const [facturas, setFacturas] = useState<FacturaCompraConProveedor[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Buscador por proveedor o número de comprobante. Recordado en la sesión (no en la URL: ?q= ya es
+  // el de la pestaña Proveedores, en la misma página).
+  const [busqueda, setBusquedaEstado] = useState(() => leerDePagina<string>('proveedores:facturas:q') ?? '')
+  const setBusqueda = (v: string) => {
+    setBusquedaEstado(v)
+    recordarEnPagina('proveedores:facturas:q', v)
+  }
+  const visibles = useMemo(() => filtrarFacturasCompra(facturas, busqueda), [facturas, busqueda])
   // Detalle, carga nueva, copia (docs/33, también de anuladas) y borrador retomado se abren como
   // documentos de la bandeja (docs/73): se pueden minimizar e ir a otra pantalla.
   const bandeja = useBandeja()
@@ -74,13 +85,16 @@ export function FacturasCompraTab() {
         <p className="font-sans text-body-md text-ink-soft">
           Facturas, remitos y otros comprobantes de compra.
         </p>
-        <button
-          type="button"
-          onClick={() => abrirCargaFactura(bandeja)}
-          className="rounded bg-accent px-4 py-3 font-sans text-label-bold text-white transition hover:bg-accent-dark"
-        >
-          + Nueva factura
-        </button>
+        <div className="flex flex-shrink-0 items-center gap-3">
+          <SearchInput value={busqueda} onChange={setBusqueda} placeholder="Buscar proveedor o N° de comprobante..." />
+          <button
+            type="button"
+            onClick={() => abrirCargaFactura(bandeja)}
+            className="rounded bg-accent px-4 py-3 font-sans text-label-bold text-white transition hover:bg-accent-dark"
+          >
+            + Nueva factura
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -128,7 +142,14 @@ export function FacturasCompraTab() {
                 </td>
               </tr>
             )}
-            {facturas.map((f) => (
+            {!loading && facturas.length > 0 && visibles.length === 0 && (
+              <tr>
+                <td className="px-4 py-4 text-ink-soft" colSpan={7}>
+                  Ninguna factura coincide con "{busqueda.trim()}". Probá con otra parte del nombre del proveedor o del número.
+                </td>
+              </tr>
+            )}
+            {visibles.map((f) => (
               <tr
                 key={f.id}
                 onClick={() => verDetalle(f)}

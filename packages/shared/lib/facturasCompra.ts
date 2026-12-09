@@ -35,6 +35,7 @@ import {
   type AlicuotaIvaCompra,
 } from './totalesCompra'
 import { fechaHoyISO, formatCurrency, formatFechaCorta } from './format'
+import { textoParaBuscar } from './texto'
 import { nombresPorId } from './perfiles'
 import { payloadMedios, type MedioPagoForm } from './mediosPago'
 
@@ -1145,4 +1146,24 @@ export function aplicarCambiosItemFacturaCompra(
     sig.ivaAlicuota = alicuotaParaProducto(cambios.productoPrecio.iva_porcentaje, ivaComprobante)
   }
   return sig
+}
+
+// Buscador del listado de facturas de compra: por proveedor o por número de comprobante. Sin
+// acentos ni mayúsculas; en el número no cuentan guiones, espacios ni puntos: "123" encuentra el
+// 00000123 y "0001-00000123" encuentra punto de venta 0001 + número 00000123.
+const soloAlfanumerico = (t: string) => textoParaBuscar(t).replace(/[^a-z0-9ñ]/g, '')
+
+export function filtrarFacturasCompra<
+  T extends Pick<FacturaCompraSaldo, 'punto_venta' | 'numero_comprobante'> & { proveedor?: { razon_social: string } | null },
+>(facturas: T[], busqueda: string): T[] {
+  const q = textoParaBuscar(busqueda)
+  if (!q) return facturas
+  const qNum = soloAlfanumerico(busqueda)
+  return facturas.filter((f) => {
+    if (textoParaBuscar(f.proveedor?.razon_social).includes(q)) return true
+    if (!qNum) return false
+    const numero = soloAlfanumerico(f.numero_comprobante ?? '')
+    const completo = soloAlfanumerico(`${f.punto_venta ?? ''}${f.numero_comprobante ?? ''}`)
+    return numero.includes(qNum) || completo.includes(qNum)
+  })
 }
