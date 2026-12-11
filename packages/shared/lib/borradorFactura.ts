@@ -62,6 +62,7 @@ type ProductoActual = Pick<
   | 'proveedor_id'
   | 'precio_venta'
   | 'precio_manual'
+  | 'no_inventariable'
 >
 
 // Vuelve a armar el formulario con los datos de HOY: un producto eliminado pasa a ítem libre (con
@@ -85,7 +86,7 @@ export async function restaurarBorradorFactura(
     ids.length > 0
       ? supabase
           .from('productos')
-          .select('id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual')
+          .select('id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual, no_inventariable')
           .in('id', ids)
       : Promise.resolve({ data: [], error: null }),
   ])
@@ -123,6 +124,7 @@ export async function restaurarBorradorFactura(
         proveedor_id: p.proveedor_id,
         precio_venta: Number(p.precio_venta),
         precio_manual: p.precio_manual === null ? null : Number(p.precio_manual),
+        no_inventariable: !!p.no_inventariable, // docs/80
       },
     }
   })
@@ -142,7 +144,7 @@ export async function cambiosProductosFactura(supabase: SupabaseClient, items: I
   if (ids.length === 0) return []
   const { data, error } = await supabase
     .from('productos')
-    .select('id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual')
+    .select('id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual, no_inventariable')
     .in('id', ids)
   if (error) return []
   const productos = new Map(((data ?? []) as ProductoActual[]).map((p) => [p.id, p]))

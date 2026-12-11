@@ -24,6 +24,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Field, ErrorText, inputClass, selectClass } from '../../components/FormField'
 import { AjustarStockSheet } from './AjustarStockSheet'
+import { AvisoSoloFactura } from '@virikyna/shared/src/components/inventario/AvisoSoloFactura'
 import type { ProductoConRelaciones } from './types'
 
 type ProductoCreado = { id: string; nombre: string; costo: number | null; marca: string | null; codigo_barras: string | null }
@@ -81,6 +82,8 @@ export function ProductoFormSheet({
   // Los márgenes siguen al proveedor (ver efecto de abajo) hasta que se editan a mano.
   const [margenesAuto, setMargenesAuto] = useState(true)
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stock_minimo ?? 0))
+  // docs/80: SERVICIO DE ENVIO — precio, proveedor, stock mínimo y stock quedan bloqueados.
+  const soloFactura = !!producto?.no_inventariable
   const [estado, setEstado] = useState<EstadoProducto>(producto?.estado ?? 'activo')
   const [stock, setStock] = useState(producto?.stock_ubicaciones ?? [])
   const avisoMinimo = avisoStockMinimo({
@@ -332,7 +335,7 @@ export function ProductoFormSheet({
         </Field>
 
         <Field label="Proveedor">
-          <select value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className={selectClass}>
+          <select value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={soloFactura} className={selectClass}>
             <option value="">Sin proveedor</option>
             {proveedores.map((p) => (
               <option key={p.id} value={p.id}>
@@ -341,7 +344,8 @@ export function ProductoFormSheet({
             ))}
           </select>
         </Field>
-        <div className="rounded border border-line p-4">
+        {soloFactura && <AvisoSoloFactura />}
+        <fieldset disabled={soloFactura} className="m-0 min-w-0 rounded border border-line p-4 disabled:opacity-60">
           {/* Costo solo y los dos márgenes en 2 columnas: 3 columnas a 360px dejan ~58px útiles por
               campo y cortan valores de más de 6 caracteres. */}
           <div className="flex flex-col gap-stack-sm">
@@ -431,7 +435,7 @@ export function ProductoFormSheet({
           {!sigueManual && (
             <p className="font-sans text-label-md text-ink-soft">{formulaPrecioVenta(ivaPorcentaje)}</p>
           )}
-        </div>
+        </fieldset>
 
         <Field label={STOCK_MINIMO_LABEL} hint={STOCK_MINIMO_AYUDA}>
           <input
@@ -441,6 +445,7 @@ export function ProductoFormSheet({
             step="1"
             value={stockMinimo}
             onChange={(e) => setStockMinimo(e.target.value)}
+            disabled={soloFactura}
             className={inputClass}
           />
         </Field>
@@ -468,8 +473,9 @@ export function ProductoFormSheet({
                 {esAdmin && (
                   <button
                     type="button"
+                    disabled={soloFactura}
                     onClick={() => setAjusteUbicacion('local')}
-                    className="min-h-11 rounded px-4 font-sans text-label-bold text-accent-dark active:bg-accent-light"
+                    className="min-h-11 rounded px-4 font-sans text-label-bold text-accent-dark active:bg-accent-light disabled:text-ink-soft disabled:active:bg-transparent"
                   >
                     Ajustar
                   </button>
@@ -480,8 +486,9 @@ export function ProductoFormSheet({
                 {esAdmin && (
                   <button
                     type="button"
+                    disabled={soloFactura}
                     onClick={() => setAjusteUbicacion('deposito')}
-                    className="min-h-11 rounded px-4 font-sans text-label-bold text-accent-dark active:bg-accent-light"
+                    className="min-h-11 rounded px-4 font-sans text-label-bold text-accent-dark active:bg-accent-light disabled:text-ink-soft disabled:active:bg-transparent"
                   >
                     Ajustar
                   </button>

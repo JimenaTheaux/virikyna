@@ -26,6 +26,7 @@ import {
   AvisoCambios,
 } from '@virikyna/shared'
 import type { DocumentoProducto, PestanaProducto } from '@virikyna/shared/src/components/inventario/ProductosTab'
+import { AvisoSoloFactura } from '@virikyna/shared/src/components/inventario/AvisoSoloFactura'
 import { Modal } from '../../components/Modal'
 import { CodigoBarrasBox } from '@virikyna/shared'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -90,6 +91,8 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
   // Los márgenes siguen al proveedor (ver efecto de abajo) hasta que se editan a mano.
   const [margenesAuto, setMargenesAuto] = useState(true)
   const [stockMinimo, setStockMinimo] = useState(String(producto?.stock_minimo ?? 0))
+  // docs/80: SERVICIO DE ENVIO — precio, proveedor, stock mínimo y stock quedan bloqueados.
+  const soloFactura = !!producto?.no_inventariable
   const [estado, setEstado] = useState<EstadoProducto>(producto?.estado ?? 'activo')
   const [stock, setStock] = useState(producto?.stock_ubicaciones ?? [])
   const idAyudaMinimo = useId()
@@ -384,7 +387,7 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
 
           <div className={`grid gap-2 ${producto ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'}`}>
             <Field compact label="Proveedor">
-              <select value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className={inputCompacto}>
+              <select value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={soloFactura} className={inputCompacto}>
                 <option value="">Sin proveedor</option>
                 {proveedores.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -400,6 +403,7 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
                 step="1"
                 value={stockMinimo}
                 onChange={(e) => setStockMinimo(e.target.value)}
+                disabled={soloFactura}
                 aria-describedby={`${idAyudaMinimo}`}
                 className={inputCompacto}
               />
@@ -427,7 +431,8 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
             )}
           </div>
 
-          <div className="rounded-lg border border-line px-3 py-2">
+          {soloFactura && <AvisoSoloFactura />}
+          <fieldset disabled={soloFactura} className="m-0 min-w-0 rounded-lg border border-line px-3 py-2 disabled:opacity-60">
             <p className="mb-1 font-sans text-label-bold text-ink">Precio</p>
             <div className="grid grid-cols-3 gap-2">
               <Field compact label="Costo">
@@ -509,7 +514,7 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
                   : ''}
               </p>
             )}
-          </div>
+          </fieldset>
         </div>
 
         <aside className="flex flex-col gap-2">
@@ -540,8 +545,9 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
                   </span>
                   <button
                     type="button"
+                    disabled={soloFactura}
                     onClick={() => setAjusteUbicacion('local')}
-                    className="rounded px-2 py-0.5 font-sans text-label-md text-accent-dark hover:bg-accent-light"
+                    className="rounded px-2 py-0.5 font-sans text-label-md text-accent-dark hover:bg-accent-light disabled:cursor-not-allowed disabled:text-ink-soft disabled:hover:bg-transparent"
                   >
                     Ajustar
                   </button>
@@ -552,8 +558,9 @@ export function ProductoFormModal({ producto, proveedores, nombreInicial, codigo
                   </span>
                   <button
                     type="button"
+                    disabled={soloFactura}
                     onClick={() => setAjusteUbicacion('deposito')}
-                    className="rounded px-2 py-0.5 font-sans text-label-md text-accent-dark hover:bg-accent-light"
+                    className="rounded px-2 py-0.5 font-sans text-label-md text-accent-dark hover:bg-accent-light disabled:cursor-not-allowed disabled:text-ink-soft disabled:hover:bg-transparent"
                   >
                     Ajustar
                   </button>

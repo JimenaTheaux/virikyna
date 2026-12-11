@@ -162,6 +162,7 @@ export type ProductoPrecioActual = {
   proveedor_id: string | null
   precio_venta: number
   precio_manual: number | null
+  no_inventariable?: boolean // docs/80: solo para facturas, la factura no le toca nada
 }
 
 export type CambioPrecioFactura =
@@ -171,6 +172,8 @@ export type CambioPrecioFactura =
   // precio pasa a la fórmula (puede dar el mismo número).
   | { tipo: 'reemplaza_manual'; manual: number; despues: number }
   | { tipo: 'repetido' }
+  // docs/80: producto solo para facturas (SERVICIO DE ENVIO): no suma stock ni cambia costo ni precio.
+  | { tipo: 'solo_factura' }
 
 // Igualdad de costos tolerando null (sin costo ≠ cualquier costo).
 function mismoCosto(a: number | null, b: number | null): boolean {
@@ -212,6 +215,10 @@ export function cambiosPrecioFactura(
   for (const it of items) {
     const actual = it.productoPrecio
     if (!it.productoId || !actual) continue
+    if (actual.no_inventariable) {
+      resultado.set(it.key, { tipo: 'solo_factura' })
+      continue
+    }
     const esUltima = ultimaPorProducto.get(it.productoId) === it.key
 
     const precioItem = costoConDescuento(it.precioUnitarioSinIva, it.descuentoPorcentaje)

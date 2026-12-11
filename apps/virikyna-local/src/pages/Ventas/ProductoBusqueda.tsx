@@ -37,6 +37,7 @@ async function buscarPorCodigoExacto(codigo: string): Promise<ProductoVenta | nu
     .from('productos')
     .select(SELECT_PRODUCTO_VENTA)
     .eq('estado', 'activo')
+    .eq('no_inventariable', false) // docs/80: SERVICIO DE ENVIO no se vende
     .or(`codigo_barras.in.(${variantes}),codigo_interno.in.(${variantes})`)
     .limit(3)
   const filas = (data ?? []) as ProductoVenta[]
@@ -131,6 +132,7 @@ export function ProductoBusqueda({ inputRef, controlRef, onElegir, variante = 'v
       .from('productos')
       .select(SELECT_PRODUCTO_VENTA)
       .eq('estado', 'activo')
+      .eq('no_inventariable', false) // docs/80
       .or(armarFiltroBusquedaProducto(q))
       .order('nombre')
       .limit(MAX_RESULTADOS)

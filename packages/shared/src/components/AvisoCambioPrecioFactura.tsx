@@ -15,6 +15,8 @@ export function AvisoCambioPrecioFactura({ cambio, className = '' }: { cambio?: 
           `Precio manual ${formatCurrency(cambio.manual)} → calculado ${formatCurrency(cambio.despues)}`
         : cambio.tipo === 'sin_cambio_precio'
           ? `Actualiza el costo; el precio de venta sigue en ${formatCurrency(cambio.precio)}`
-          : 'Este producto se repite más abajo: el costo lo define la última línea.'
+          : cambio.tipo === 'solo_factura'
+            ? 'Solo para facturas: no suma stock ni cambia costo ni precio.'
+            : 'Este producto se repite más abajo: el costo lo define la última línea.'
   return <p className={`font-sans text-label-md text-ink-soft ${className}`}>{texto}</p>
 }

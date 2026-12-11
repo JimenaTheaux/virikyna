@@ -37,10 +37,11 @@ export type ProductoBusquedaItem = Pick<
   | 'proveedor_id'
   | 'precio_venta'
   | 'precio_manual'
+  | 'no_inventariable'
 >
 
 const SELECT_PRODUCTO_ITEM =
-  'id, nombre, marca, descripcion, costo, codigo_barras, codigo_interno, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual'
+  'id, nombre, marca, descripcion, costo, codigo_barras, codigo_interno, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual, no_inventariable'
 
 export type AvisoCodigo =
   | { tipo: 'no_encontrado'; codigo: string }
@@ -97,7 +98,7 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
       marca: p.marca ?? '',
       codigoBarras: p.codigo_barras ?? item.codigoBarras,
       // Sin costo (producto de la carga inicial, docs/34): precio unitario vacío para cargarlo.
-      precioUnitarioSinIva: precioFila ?? (p.costo === null ? '' : String(p.costo)),
+      precioUnitarioSinIva: precioFila ?? (p.costo === null || p.no_inventariable ? '' : String(p.costo)),
       // Elegir un producto (también "Usarlo igual" de un código inactivo) es la confirmación.
       productoInactivo: false,
       productoPrecio: {
@@ -108,6 +109,7 @@ export function useItemFacturaBusqueda({ supabase, item, onChange, onAvanzar, fo
         proveedor_id: p.proveedor_id,
         precio_venta: Number(p.precio_venta),
         precio_manual: p.precio_manual === null ? null : Number(p.precio_manual),
+        no_inventariable: !!p.no_inventariable, // docs/80
       },
     })
     setResultados([])

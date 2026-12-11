@@ -181,6 +181,9 @@ export type Producto = {
   precio_calculado: number | null // columna generada — precio exacto de la fórmula, 2 decimales; null sin costo. Nunca escribir
   precio_venta: number // columna generada — precio_manual, o la fórmula con redondeo escalonado. Nunca escribir
   stock_minimo: number
+  // docs/80: solo para facturas de compra (SERVICIO DE ENVIO): sin stock, costo, márgenes ni precio, y
+  // no aparece en Ventas. Se marca solo desde SQL; la base mantiene fijos costo/márgenes/precio.
+  no_inventariable: boolean
   estado: EstadoProducto
   created_at: string
   updated_at: string

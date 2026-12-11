@@ -258,3 +258,10 @@ test('docs/78: márgenes puestos a mano y mismo proveedor → se respetan', () =
   // 1000 × 1,55 × 1,2 × 1,21 = 2250,6 → 2500 (mismo costo, mismos márgenes: no cambia nada)
   assert.equal(cambiosPrecioFactura([item('a', '1000', 'p1', libro)], 'factura', 'prov-b', proveedores).size, 0)
 })
+
+test('docs/80: producto solo para facturas → aviso propio, nunca cambio de precio', () => {
+  const envio = producto({ costo: 0, precio_venta: 0, proveedor_id: null, no_inventariable: true })
+  const r = cambiosPrecioFactura([item('a', '8264.46', 'p1', envio)], 'factura', 'prov-b', proveedores)
+  assert.deepEqual(r.get('a'), { tipo: 'solo_factura' })
+  assert.equal(cambiosPrecioFactura([item('a', '8264.46', 'p1', envio)], 'nota_credito', 'prov-b', proveedores).size, 0)
+})

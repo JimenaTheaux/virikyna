@@ -502,6 +502,7 @@ type ProductoDeItemCopia = Pick<
   | 'proveedor_id'
   | 'precio_venta'
   | 'precio_manual'
+  | 'no_inventariable'
 >
 
 export type FacturaParaCopiar = FacturaCompraSaldo & {
@@ -518,7 +519,7 @@ export async function obtenerFacturaParaCopiar(supabase: SupabaseClient, id: str
     supabase
       .from('facturas_compra_items')
       .select(
-        '*, producto:productos(id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual)',
+        '*, producto:productos(id, nombre, marca, codigo_barras, estado, costo, margen_1, margen_2, iva_porcentaje, proveedor_id, precio_venta, precio_manual, no_inventariable)',
       )
       .eq('factura_compra_id', id)
       .order('orden'),
@@ -558,6 +559,7 @@ export function facturaACopia(factura: FacturaParaCopiar): ValoresFacturaCompra 
             proveedor_id: p.proveedor_id,
             precio_venta: Number(p.precio_venta),
             precio_manual: p.precio_manual === null ? null : Number(p.precio_manual),
+            no_inventariable: !!p.no_inventariable, // docs/80
           }
         : null,
       productoInactivo: p?.estado === 'inactivo',
