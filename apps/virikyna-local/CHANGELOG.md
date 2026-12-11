@@ -1,5 +1,16 @@
 # Novedades de Virikyna Local
 
+## 0.20.0 — diciembre 2026
+
+### Carga de facturas de proveedores
+- **SERVICIO DE ENVIO:** cuando una factura trae el envío facturado, se carga como una fila más eligiendo el artículo **SERVICIO DE ENVIO**, con su precio y su IVA (21% o Exento, según el comprobante). Esa fila suma al total de la factura, pero **no suma stock** y **no le cambia costo, márgenes ni precio de venta**. Debajo de la fila dice: "Solo para facturas: no suma stock ni cambia costo ni precio".
+
+### Ventas
+- SERVICIO DE ENVIO **no aparece** en el buscador de Ventas.
+
+### Inventario
+- En la ficha de SERVICIO DE ENVIO hay un aviso, y el precio, el proveedor, el stock mínimo y los botones de ajustar stock quedan bloqueados.
+
 ## 0.19.0 — diciembre 2026
 
 ### Proveedores
