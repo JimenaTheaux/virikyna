@@ -14,7 +14,7 @@ export function Reponer({ filas, loading }: { filas: VentaPorProducto[]; loading
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface p-4 shadow-sm">
       <div>
-        <p className="font-sans text-label-bold uppercase text-ink-soft">Reponer</p>
+        <h2 className="font-sans text-label-bold uppercase text-ink-soft">Reponer</h2>
         <p className="font-sans text-label-md text-ink-soft">Su stock no cubre otro período igual</p>
       </div>
       {loading ? (
@@ -57,7 +57,7 @@ export function Reponer({ filas, loading }: { filas: VentaPorProducto[]; loading
       )}
       {aReponer.length > visibles.length && (
         <Link to="/inventario" className="font-sans text-label-md text-accent-dark hover:text-accent-darker">
-          +{aReponer.length - visibles.length} más — ver Inventario
+          +{aReponer.length - visibles.length} más para reponer — ver Inventario
         </Link>
       )}
     </div>

@@ -66,7 +66,7 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="foco-visible flex flex-col">
       <div className="flex flex-wrap items-end gap-x-6">
         <h1 className="pb-2 font-display text-headline-lg text-accent-darker">Dashboard</h1>
         <Pestanas label="Vistas del Dashboard" idBase={idBase} pestanas={VISTAS} activa={vista} onChange={elegirVista} />

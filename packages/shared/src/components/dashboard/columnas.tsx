@@ -49,6 +49,18 @@ export function ToggleMedida({ medida, onChange }: { medida: Medida; onChange: (
 }
 
 // ↑ / ↓ con el % contra el período anterior. Flecha + número, no solo color.
+// Encabezado abreviado (Unid., Prod.): se ve corto y el lector de pantalla lee la palabra entera.
+export function Abrev({ corto, largo }: { corto: string; largo: string }) {
+  return (
+    <>
+      <span aria-hidden="true" title={largo}>
+        {corto}
+      </span>
+      <span className="sr-only">{largo}</span>
+    </>
+  )
+}
+
 export function Tendencia({ actual, anterior, medida }: { actual: number; anterior: number; medida: Medida }) {
   const titulo = `Período anterior: ${formatMedida(anterior, medida)}`
   if (anterior <= 0) {

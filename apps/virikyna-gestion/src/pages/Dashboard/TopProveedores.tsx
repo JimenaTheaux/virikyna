@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
+  Abrev,
   CLASE_PROVEEDOR,
   formatCantidad,
   formatCurrency,
@@ -63,6 +64,7 @@ export function TopProveedores({
   comparacion: string
 }) {
   const [verDiez, setVerDiez] = useState(false)
+  const idTitulo = useId()
   const ordenadas = agruparPorProveedor(filas)
     .filter((f) => valor(f, medida) > 0)
     .sort((a, b) => valor(b, medida) - valor(a, medida) || a.nombre.localeCompare(b.nombre, 'es'))
@@ -72,7 +74,9 @@ export function TopProveedores({
     <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-sans text-label-bold uppercase text-ink-soft">Top {cuantos} proveedores</p>
+          <h2 id={idTitulo} className="font-sans text-label-bold uppercase text-ink-soft">
+            Top {cuantos} proveedores
+          </h2>
           <p className="truncate font-sans text-label-md text-ink-soft">
             Productos con proveedor cargado · tendencia vs. {comparacion}
           </p>
@@ -82,7 +86,7 @@ export function TopProveedores({
       {top.length === 0 ? (
         <p className="py-2 font-sans text-body-md text-ink-soft">Sin ventas de productos con proveedor en el período.</p>
       ) : (
-        <table className="w-full table-fixed text-left font-sans text-table-row">
+        <table aria-labelledby={idTitulo} className="w-full table-fixed text-left font-sans text-table-row">
           <colgroup>
             <col className="w-7" />
             <col />
@@ -93,14 +97,18 @@ export function TopProveedores({
           </colgroup>
           <thead>
             <tr className="bg-accent-light text-table-head uppercase text-accent-dark">
-              <th className="px-2 py-2">#</th>
-              <th className="px-2 py-2">Proveedor</th>
-              <th className="px-2 py-2 text-right" title="Productos distintos vendidos">
-                Prod.
+              <th scope="col" className="px-2 py-2">
+                <Abrev corto="#" largo="Puesto" />
               </th>
-              <th className="px-2 py-2 text-right">Unid.</th>
-              <th className="px-2 py-2 text-right">Importe</th>
-              <th className="px-2 py-2 text-right">
+              <th scope="col" className="px-2 py-2">Proveedor</th>
+              <th scope="col" className="px-2 py-2 text-right">
+                <Abrev corto="Prod." largo="Productos distintos vendidos" />
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                <Abrev corto="Unid." largo="Unidades" />
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">Importe</th>
+              <th scope="col" className="px-2 py-2 text-right">
                 <span className="sr-only">Tendencia</span>
                 <span aria-hidden="true">±</span>
               </th>

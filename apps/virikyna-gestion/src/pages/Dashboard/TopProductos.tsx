@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
+  Abrev,
   CeldaProducto,
   formatCantidad,
   formatCurrency,
@@ -31,6 +32,7 @@ export function TopProductos({
 }) {
   const [verDiez, setVerDiez] = useState(false)
   const [verTodos, setVerTodos] = useState(false)
+  const idTitulo = useId()
   const ordenadas = [...filas].filter((f) => valorDe(f, medida) > 0).sort((a, b) => valorDe(b, medida) - valorDe(a, medida))
   const cuantos = verDiez ? TOP : TOP_CORTO
   const top = ordenadas.slice(0, cuantos)
@@ -39,7 +41,9 @@ export function TopProductos({
     <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-sans text-label-bold uppercase text-ink-soft">Top {cuantos} productos</p>
+          <h2 id={idTitulo} className="font-sans text-label-bold uppercase text-ink-soft">
+            Top {cuantos} productos
+          </h2>
           <p className="truncate font-sans text-label-md text-ink-soft">Tendencia vs. {comparacion}</p>
         </div>
         <ToggleMedida medida={medida} onChange={onMedida} />
@@ -47,7 +51,7 @@ export function TopProductos({
       {top.length === 0 ? (
         <p className="py-2 font-sans text-body-md text-ink-soft">Sin ventas en el período.</p>
       ) : (
-        <table className="w-full table-fixed text-left font-sans text-table-row">
+        <table aria-labelledby={idTitulo} className="w-full table-fixed text-left font-sans text-table-row">
           <colgroup>
             <col className="w-7" />
             <col />
@@ -57,11 +61,15 @@ export function TopProductos({
           </colgroup>
           <thead>
             <tr className="bg-accent-light text-table-head uppercase text-accent-dark">
-              <th className="px-2 py-2">#</th>
-              <th className="px-2 py-2">Producto</th>
-              <th className="px-2 py-2 text-right">Unid.</th>
-              <th className="px-2 py-2 text-right">Importe</th>
-              <th className="px-2 py-2 text-right">
+              <th scope="col" className="px-2 py-2">
+                <Abrev corto="#" largo="Puesto" />
+              </th>
+              <th scope="col" className="px-2 py-2">Producto</th>
+              <th scope="col" className="px-2 py-2 text-right">
+                <Abrev corto="Unid." largo="Unidades" />
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">Importe</th>
+              <th scope="col" className="px-2 py-2 text-right">
                 <span className="sr-only">Tendencia</span>
                 <span aria-hidden="true">±</span>
               </th>
@@ -108,6 +116,7 @@ export function TopProductos({
             className="rounded px-2 py-0.5 font-sans text-label-md font-semibold text-accent-dark hover:bg-accent-light"
           >
             Ver todos ({vendidos.length})
+            <span className="sr-only"> los productos vendidos, con buscador y exportar</span>
           </button>
         )}
       </div>

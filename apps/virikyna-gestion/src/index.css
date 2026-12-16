@@ -12,6 +12,13 @@ body {
 input[type='number'] {
   -moz-appearance: textfield;
 }
+
+/* Dashboard (docs/81): foco de teclado bien visible (el anillo por defecto casi no se ve sobre el
+   turquesa). Solo con teclado (:focus-visible), no al hacer clic. */
+.foco-visible :focus-visible {
+  outline: 2px solid #163f3f; /* accent-darker */
+  outline-offset: 2px;
+}
 input[type='number']::-webkit-outer-spin-button,
 input[type='number']::-webkit-inner-spin-button {
   -webkit-appearance: none;
