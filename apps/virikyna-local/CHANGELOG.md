@@ -1,5 +1,11 @@
 # Novedades de Virikyna Local
 
+## 0.21.1 — diciembre 2026
+
+### Inventario y Dashboard
+- El **proveedor** se ve en letra más chica y en un violeta más claro: se distingue de la marca por el color y el tamaño, y las filas quedan más bajas.
+- **Dashboard:** los títulos de las tarjetas y las tablas se leen mejor con lector de pantalla, y la lista de productos vendidos se puede recorrer con el teclado.
+
 ## 0.21.0 — diciembre 2026
 
 ### Inventario
