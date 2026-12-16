@@ -1,5 +1,16 @@
 # Novedades de Virikyna Local
 
+## 0.21.0 — diciembre 2026
+
+### Inventario
+- **Proveedor en la lista de productos:** nueva columna **Proveedor**, en violeta y negrita para distinguirlo de la marca. Si el producto no tiene proveedor cargado, queda vacío.
+- En **Actualizar precios**, la lista para elegir productos y la vista previa muestran el proveedor de cada uno (ya no dice "Sin proveedor").
+
+### Dashboard
+- **Productos vendidos**, **Stock bajo** y **Defectuosos** muestran el proveedor debajo de cada producto.
+- La ventana de **productos vendidos** se puede exportar a **Excel** y a **PDF** para imprimir.
+- En **cambios de precio** aparece el proveedor y se puede buscar por él.
+
 ## 0.20.0 — diciembre 2026
 
 ### Carga de facturas de proveedores
