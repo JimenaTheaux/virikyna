@@ -12,6 +12,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { ErrorText, inputClass, selectClass } from './FormField'
 import { MostrarMas } from './MostrarMas'
 import { EstadoBadge } from './EstadoBadge'
+import { ProveedorTexto } from './ProveedorTexto'
 import { ControlSegmentado } from './ControlSegmentado'
 import { ListaSeleccionProductos } from './ListaSeleccionProductos'
 
@@ -235,6 +236,7 @@ export function ActualizarPreciosModal({ supabase, productos, proveedores, selec
                         <tr key={f.id} className="border-b border-table-divider last:border-0 even:bg-table-row-alt">
                           <th scope="row" className="px-3 py-3 font-normal [overflow-wrap:anywhere]">
                             <span className="text-ink">{f.nombre}</span>
+                            <ProveedorTexto nombre={f.proveedor} etiqueta className="block" />
                             <span className="block text-ink-soft">
                               {f.manual || f.costoActual === null || f.costoNuevo === null
                                 ? 'Precio manual'

@@ -17,6 +17,7 @@ import {
 } from '../../../lib/estadoStock'
 import { ProductoBuscador } from '../ProductoBuscador'
 import { EstadoBadge } from '../EstadoBadge'
+import { ProveedorTexto } from '../ProveedorTexto'
 import { ControlSegmentado } from '../ControlSegmentado'
 import { SelectBuscable } from '../SelectBuscable'
 import {
@@ -197,7 +198,7 @@ export function ProductosTab({ supabase, renderFormulario, renderActualizarPreci
   const celda = 'px-3 py-3 align-top'
   const sinFilas = (contenido: ReactNode) => (
     <tr>
-      <td className="px-4 py-4 text-ink-soft" colSpan={6}>
+      <td className="px-4 py-4 text-ink-soft" colSpan={7}>
         {contenido}
       </td>
     </tr>
@@ -337,13 +338,14 @@ export function ProductosTab({ supabase, renderFormulario, renderActualizarPreci
         }}
         className="mt-2 flex-1 overflow-auto rounded-xl shadow-sm"
       >
-        {/* table-fixed + colgroup: checkbox, precio y stock con ancho fijo; Marca 14% y Nombre y
-            Descripción se reparten el resto — sin scroll horizontal (docs/08 §5.2). Encabezado fijo
+        {/* table-fixed + colgroup: checkbox, precio y stock con ancho fijo; Marca 12%, Proveedor 14%
+            (docs/81) y Nombre y Descripción se reparten el resto — sin scroll horizontal (docs/08 §5.2). Encabezado fijo
             al scrollear (sticky en cada th, dentro de este contenedor con scroll). */}
         <table className="w-full table-fixed text-left font-sans text-table-row max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           <colgroup>
             <col className="w-8 xl:w-10" />
             <col />
+            <col className="w-[12%]" />
             <col className="w-[14%]" />
             <col />
             <col className="w-[7.5rem] xl:w-[8rem]" />
@@ -356,6 +358,7 @@ export function ProductosTab({ supabase, renderFormulario, renderActualizarPreci
               </th>
               {thOrden('nombre', 'Nombre')}
               <th className="sticky top-0 z-10 bg-accent-light px-3 py-2.5">Marca</th>
+              <th className="sticky top-0 z-10 bg-accent-light px-3 py-2.5">Proveedor</th>
               <th className="sticky top-0 z-10 bg-accent-light px-3 py-2.5">Descripción</th>
               {thOrden('precio', 'Precio venta', true)}
               {thOrden('stock', 'Stock', true)}
@@ -420,6 +423,10 @@ export function ProductosTab({ supabase, renderFormulario, renderActualizarPreci
                     )}
                   </td>
                   <td className={`${celda} text-ink-soft [overflow-wrap:anywhere]`}>{producto.marca ?? '—'}</td>
+                  {/* docs/81: sin proveedor, la celda queda vacía. */}
+                  <td className={`${celda} [overflow-wrap:anywhere]`}>
+                    <ProveedorTexto nombre={producto.proveedor?.razon_social} />
+                  </td>
                   <td className={`${celda} text-ink-soft [overflow-wrap:anywhere]`}>{producto.descripcion ?? '—'}</td>
                   <td className={`${celda} whitespace-nowrap text-right font-semibold tabular-nums text-accent-darker`}>
                     {formatCurrency(producto.precio_venta)}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatCurrency } from '../../lib/format'
 import { etiquetaAccesibleProducto, lineaSecundaria, type ProductoTexto } from '../../lib/productoTexto'
+import { ProveedorTexto } from './ProveedorTexto'
 
 // 'lg': buscador y carrito de Ventas (la lista que el cajero lee mientras cobra, body-lg).
 // 'md': listas compactas (devolución, dropdown de factura de compra). 'card': tarjetas de celular.
@@ -28,6 +29,9 @@ type Props = {
   // Tercer renglón, chico (ej. stock + estado en las tarjetas de Inventario).
   children?: ReactNode
   tamano?: Tamano
+  // docs/81: proveedor en violeta al final del renglón 2. Solo en listados de gestión (Inventario),
+  // nunca en Ventas ni comprobantes.
+  proveedor?: string | null
 }
 
 // Producto en una lista — un solo formato para Ventas, Devolución, factura de compra e Inventario:
@@ -36,7 +40,7 @@ type Props = {
 //                                            fondos de lista); partes vacías se omiten
 // Para lectores de pantalla el bloque se anuncia como "NOMBRE, MARCA, $ precio" (si va dentro de un
 // botón, ese es también el nombre del botón).
-export function ProductoLinea({ producto, precio, etiquetaPrecio, slotDerecha, children, tamano = 'md' }: Props) {
+export function ProductoLinea({ producto, precio, etiquetaPrecio, slotDerecha, children, tamano = 'md', proveedor }: Props) {
   const secundaria = lineaSecundaria(producto)
   const conPrecio = precio !== undefined
   return (
@@ -57,13 +61,14 @@ export function ProductoLinea({ producto, precio, etiquetaPrecio, slotDerecha, c
           </span>
         )}
       </div>
-      {secundaria.length > 0 && (
+      {(secundaria.length > 0 || proveedor?.trim()) && (
         <div className="mt-0.5 flex flex-wrap gap-x-4 font-sans text-label-md text-ink-soft">
           {secundaria.map((parte, i) => (
             <span key={i} className="min-w-0 [overflow-wrap:anywhere]">
               {parte}
             </span>
           ))}
+          <ProveedorTexto nombre={proveedor} etiqueta className="min-w-0 [overflow-wrap:anywhere]" />
         </div>
       )}
       {children && <div className="mt-1 font-sans text-label-md text-ink-soft">{children}</div>}

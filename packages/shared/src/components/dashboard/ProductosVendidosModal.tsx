@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { formatCantidad } from '../../../lib/cargaInicial'
 import { formatCurrency } from '../../../lib/format'
 import { textoParaBuscar } from '../../../lib/texto'
+import { descargarPdfTabla, descargarXlsx, type TablaExport } from '../../../lib/exportarTabla'
 import { Modal } from '../Modal'
-import { CeldaStock, separarVendidos, Tendencia, valorDe } from './columnas'
+import { CeldaProducto, CeldaStock, separarVendidos, Tendencia, valorDe } from './columnas'
 import type { Medida, VentaPorProducto } from './ventasPorProducto'
 
 type Orden = Medida | 'nombre'
@@ -47,7 +48,7 @@ export function ProductosVendidosModal({
   const puesto = useMemo(() => new Map(ordenar(vendidos, medida).map((f, i) => [f.productoId, i + 1])), [vendidos, medida])
 
   const q = textoParaBuscar(busqueda)
-  const coincide = (f: VentaPorProducto) => !q || textoParaBuscar(`${f.nombre} ${f.marca ?? ''}`).includes(q)
+  const coincide = (f: VentaPorProducto) => !q || textoParaBuscar(`${f.nombre} ${f.marca ?? ''} ${f.proveedor ?? ''}`).includes(q)
   const visibles = ordenar(vendidos.filter(coincide), orden)
   // Devoluciones: lo más devuelto primero (unidades más negativas), o por nombre.
   const devueltosVisibles =
@@ -58,6 +59,58 @@ export function ProductosVendidosModal({
   const unidades = vendidos.reduce((acc, f) => acc + f.unidades, 0)
   const importe = vendidos.reduce((acc, f) => acc + f.importe, 0)
 
+  // docs/81: Excel y PDF de lo que se ve (búsqueda y orden incluidos).
+  const [exportando, setExportando] = useState(false)
+  const [errorExport, setErrorExport] = useState<string | null>(null)
+  function tabla(): TablaExport {
+    return {
+      titulo,
+      subtitulo: [
+        `${visibles.length} producto${visibles.length === 1 ? '' : 's'}`,
+        busqueda.trim() ? `búsqueda "${busqueda.trim()}"` : null,
+        enRango && comparacion ? `tendencia vs. ${comparacion}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      hoja: 'Productos vendidos',
+      columnas: [
+        ...(enRango ? [{ titulo: '#', tipo: 'entero' as const, ancho: 5 }] : []),
+        { titulo: 'Producto', tipo: 'texto', ancho: 40 },
+        { titulo: 'Marca', tipo: 'texto', ancho: 16 },
+        { titulo: 'Proveedor', tipo: 'texto', ancho: 24 },
+        { titulo: 'Unidades', tipo: 'numero', ancho: 10 },
+        { titulo: 'Importe', tipo: 'moneda', ancho: 14 },
+        ...(enRango
+          ? [
+              { titulo: 'Unid. período anterior', tipo: 'numero' as const, ancho: 12 },
+              { titulo: 'Importe período anterior', tipo: 'moneda' as const, ancho: 14 },
+            ]
+          : [{ titulo: 'Stock actual', tipo: 'numero' as const, ancho: 10 }]),
+      ],
+      filas: visibles.map((f) => [
+        ...(enRango ? [puesto.get(f.productoId) ?? null] : []),
+        f.nombre,
+        f.marca,
+        f.proveedor,
+        f.unidades,
+        f.importe,
+        ...(enRango ? [f.unidadesAnterior, f.importeAnterior] : [f.stockActual]),
+      ]),
+    }
+  }
+  async function exportar(formato: 'xlsx' | 'pdf') {
+    setExportando(true)
+    setErrorExport(null)
+    try {
+      if (formato === 'xlsx') descargarXlsx(tabla(), titulo)
+      else await descargarPdfTabla(tabla(), titulo)
+    } catch (e) {
+      setErrorExport(`No se pudo exportar: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setExportando(false)
+    }
+  }
+
   return (
     <Modal title={titulo} onClose={onClose} widthClassName="max-w-[760px]" dialogo={{ onEscape: onClose }}>
       <div className="flex flex-col gap-3">
@@ -66,8 +119,8 @@ export function ProductosVendidosModal({
             type="search"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar producto o marca"
-            aria-label="Buscar producto o marca"
+            placeholder="Buscar producto, marca o proveedor"
+            aria-label="Buscar producto, marca o proveedor"
             className="min-w-[12rem] flex-1 rounded border border-line bg-surface px-3 py-2 font-sans text-body-md text-ink outline-none focus:border-accent"
           />
           <div role="group" aria-label="Ordenar por" className="flex gap-1 rounded-full bg-bg p-0.5">
@@ -88,10 +141,26 @@ export function ProductosVendidosModal({
           </div>
         </div>
 
-        <p className="font-sans text-label-md text-ink-soft">
-          {vendidos.length} producto{vendidos.length === 1 ? '' : 's'} · {formatCantidad(unidades)} unid. · {formatCurrency(importe)}
-          {enRango && comparacion && ` · Tendencia vs. ${comparacion}`}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-sans text-label-md text-ink-soft">
+            {vendidos.length} producto{vendidos.length === 1 ? '' : 's'} · {formatCantidad(unidades)} unid. · {formatCurrency(importe)}
+            {enRango && comparacion && ` · Tendencia vs. ${comparacion}`}
+          </p>
+          <div className="flex gap-2">
+            {(['xlsx', 'pdf'] as const).map((formato) => (
+              <button
+                key={formato}
+                type="button"
+                onClick={() => void exportar(formato)}
+                disabled={visibles.length === 0 || exportando}
+                className="rounded border border-line bg-surface px-3 py-1 font-sans text-label-bold text-ink-soft transition hover:border-accent hover:text-accent-darker disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {formato === 'xlsx' ? 'Excel' : 'PDF'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {errorExport && <p className="font-sans text-body-md text-error">{errorExport}</p>}
 
         {visibles.length === 0 ? (
           <p className="py-2 font-sans text-body-md text-ink-soft">
@@ -127,10 +196,7 @@ export function ProductosVendidosModal({
                 {visibles.map((f) => (
                   <tr key={f.productoId} className="border-b border-table-divider last:border-0 even:bg-table-row-alt">
                     {enRango && <td className="px-2 py-1 text-ink-soft">{puesto.get(f.productoId)}</td>}
-                    <td className="truncate px-2 py-1 text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
-                      {f.nombre}
-                      {f.marca && <span className="text-ink-soft"> · {f.marca}</span>}
-                    </td>
+                    <CeldaProducto fila={f} />
                     <td className={`px-2 py-1 text-right ${medida === 'unidades' ? 'font-semibold text-ink' : 'text-ink-soft'}`}>
                       {formatCantidad(f.unidades)}
                     </td>

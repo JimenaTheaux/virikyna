@@ -2,10 +2,12 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { nombreConMarca } from '../../lib/productoTexto'
+import { ProveedorTexto } from './ProveedorTexto'
 
 export type ProductoStockBajo = {
   id: string
   nombre: string // nombre · marca
+  proveedor: string | null // docs/81
   stockMinimo: number
   stockTotal: number
 }
@@ -28,10 +30,25 @@ export async function fetchProductosStockBajo(
     stock_minimo: number | string
     total_count: number
   }[]
+  // docs/81: el proveedor de los pocos que se muestran, en una consulta aparte (la RPC no lo trae).
+  const proveedores = new Map<string, string>()
+  if (filas.length > 0) {
+    const { data: provs } = await supabase
+      .from('productos')
+      .select('id, proveedor:proveedores(razon_social)')
+      .in(
+        'id',
+        filas.map((f) => f.id),
+      )
+    for (const p of (provs ?? []) as unknown as { id: string; proveedor: { razon_social: string } | null }[]) {
+      if (p.proveedor) proveedores.set(p.id, p.proveedor.razon_social)
+    }
+  }
   return {
     productos: filas.map((fila) => ({
       id: fila.id,
       nombre: nombreConMarca(fila),
+      proveedor: proveedores.get(fila.id) ?? null,
       stockMinimo: Number(fila.stock_minimo),
       stockTotal: Number(fila.stock_total),
     })),
@@ -125,6 +142,7 @@ export function StockBajoCard({ supabase, className = '', maxItems = 4, variant 
             {productos.map((producto) => (
               <li key={producto.id} className="font-sans text-label-md text-ink-soft">
                 {producto.nombre} ({producto.stockTotal}/{producto.stockMinimo})
+                <ProveedorTexto nombre={producto.proveedor} etiqueta className="block truncate" />
               </li>
             ))}
           </ul>

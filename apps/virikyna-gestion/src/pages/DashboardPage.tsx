@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertaPreciosCard,
@@ -7,15 +7,20 @@ import {
   formatCurrency,
   friendlyError,
   hoyAR,
+  PanelPestana,
+  Pestanas,
   ProductosVendidos,
   StockBajoCard,
+  type Pestana,
 } from '@virikyna/shared'
+import { PreciosParaRevisar } from './Dashboard/Analisis/PreciosParaRevisar'
 import { useVentasPorDia, useVentasPorProducto } from './Dashboard/queries'
 import { WeeklySalesChart } from './Dashboard/WeeklySalesChart'
 import { AperturasAlerta } from './Dashboard/AperturasAlerta'
 import { PeriodoFiltro } from './Dashboard/PeriodoFiltro'
 import { Reponer } from './Dashboard/Reponer'
 import { TopProductos } from './Dashboard/TopProductos'
+import { TopProveedores } from './Dashboard/TopProveedores'
 import { VentasPorMarca } from './Dashboard/VentasPorMarca'
 import { diasDelRango, periodoDesdeParams, type TipoPeriodo } from './Dashboard/periodo'
 import type { Medida, VentaDelDia } from './Dashboard/types'
@@ -38,9 +43,43 @@ function Kpi({ label, children, className = '' }: { label: string; children: Rea
   )
 }
 
-// Vista única — Virikyna Gestión es exclusiva de Admin, sin variante Cajero
-// (docs/04_modulos_y_funciones.md, módulo 2).
+type Vista = 'ventas' | 'analisis'
+
+const VISTAS: Pestana<Vista>[] = [
+  { id: 'ventas', label: 'Ventas' },
+  { id: 'analisis', label: 'Análisis' },
+]
+
+// Dashboard con dos pestañas (docs/81): Ventas (lo de siempre) y Análisis (estratégico: por ahora
+// "Precios para revisar"). La pestaña va en la URL (?vista=analisis) y no pisa el período elegido.
+// Virikyna Gestión es exclusiva de Admin, sin variante Cajero (docs/04_modulos_y_funciones.md, módulo 2).
 export function DashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const vista: Vista = searchParams.get('vista') === 'analisis' ? 'analisis' : 'ventas'
+  const idBase = useId()
+
+  function elegirVista(v: Vista) {
+    const next = new URLSearchParams(searchParams)
+    if (v === 'ventas') next.delete('vista')
+    else next.set('vista', v)
+    setSearchParams(next, { replace: true })
+  }
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-wrap items-end gap-x-6">
+        <h1 className="pb-2 font-display text-headline-lg text-accent-darker">Dashboard</h1>
+        <Pestanas label="Vistas del Dashboard" idBase={idBase} pestanas={VISTAS} activa={vista} onChange={elegirVista} />
+      </div>
+      <PanelPestana idBase={idBase} id={vista}>
+        {vista === 'analisis' ? <PreciosParaRevisar /> : <DashboardVentas />}
+      </PanelPestana>
+    </div>
+  )
+}
+
+// Pestaña Ventas: KPIs, gráfico, productos y proveedores del período.
+function DashboardVentas() {
   // El período vive en la URL (?periodo=…), así sobrevive a recargar y se puede compartir.
   // Todas las fechas en hora argentina (hoyAR), no del reloj de la PC — mismo día que la RPC.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -109,10 +148,7 @@ export function DashboardPage() {
     <div className="flex flex-col gap-stack-md">
       {/* Título y período en una línea: en 1366×768 Hoy y Semana entran sin scroll. */}
       <div className="flex flex-wrap items-center justify-between gap-x-stack-md gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h1 className="font-display text-headline-lg text-accent-darker">Dashboard</h1>
-          <p className="font-sans text-body-md text-ink-soft">{mostrado.descripcion}</p>
-        </div>
+        <p className="min-w-0 font-sans text-body-md text-ink-soft">{mostrado.descripcion}</p>
         <PeriodoFiltro periodo={periodo} onTipo={elegirTipo} onRango={elegirRango} />
       </div>
 
@@ -169,6 +205,10 @@ export function DashboardPage() {
             ) : (
               <TopProductos filas={productos} medida={medida} onMedida={setMedida} comparacion={periodo.comparacion} />
             )}
+          </div>
+          {/* docs/81: Top proveedores, en un día y en un rango. */}
+          <div className={`min-w-0 transition-opacity ${actualizandoProductos}`}>
+            <TopProveedores filas={productos} medida={medida} onMedida={setMedida} comparacion={periodo.comparacion} />
           </div>
         </div>
         <div className={`flex min-w-0 flex-col gap-gutter-grid transition-opacity ${actualizandoProductos}`}>

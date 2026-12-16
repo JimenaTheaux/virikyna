@@ -1,6 +1,7 @@
 import { formatCantidad } from '../../../lib/cargaInicial'
 import { formatCurrency } from '../../../lib/format'
 import { clasificarStock, type EstadoStock } from '../../../lib/estadoStock'
+import { ProveedorTexto } from '../ProveedorTexto'
 import type { Medida, VentaPorProducto } from './ventasPorProducto'
 
 // Piezas que comparten las cards de productos (vendidos del día, Top, por marca) y el modal
@@ -71,6 +72,20 @@ export function Tendencia({ actual, anterior, medida }: { actual: number; anteri
       <span aria-hidden="true">{sube ? '↑' : '↓'}</span> {Math.abs(pct)}%
       <span className="sr-only">{sube ? ' más' : ' menos'} que el período anterior</span>
     </span>
+  )
+}
+
+// Producto en las tablas del Dashboard (docs/81): "NOMBRE · MARCA" y, si tiene, el proveedor debajo en
+// violeta. Cada renglón se corta con "…" y el texto completo queda en el title.
+export function CeldaProducto({ fila: f }: { fila: Pick<VentaPorProducto, 'nombre' | 'marca' | 'proveedor'> }) {
+  return (
+    <td className="px-2 py-1 leading-tight">
+      <span className="block truncate text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
+        {f.nombre}
+        {f.marca && <span className="text-ink-soft"> · {f.marca}</span>}
+      </span>
+      <ProveedorTexto nombre={f.proveedor} etiqueta className="block truncate font-sans text-label-md" />
+    </td>
   )
 }
 

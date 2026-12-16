@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { nombreConMarca } from '../../lib/productoTexto'
 import type { ProductoSeleccionable } from '../../lib/useSeleccionProductos'
 import { MostrarMas } from './MostrarMas'
+import { CLASE_PROVEEDOR } from './ProveedorTexto'
 
 type Props<P extends ProductoSeleccionable> = {
   sel: {
@@ -132,8 +133,9 @@ export function ListaSeleccionProductos<P extends ProductoSeleccionable>({
                 <span id={`${id}-nom-${p.id}`} className="font-sans text-body-md text-ink [overflow-wrap:anywhere]">
                   {nombreConMarca(p)}
                 </span>
-                <span id={`${id}-prv-${p.id}`} className="font-sans text-label-md text-ink-soft">
-                  {p.proveedor?.razon_social ?? 'Sin proveedor'}
+                {/* docs/81: proveedor en violeta; sin proveedor, nada. */}
+                <span id={`${id}-prv-${p.id}`} className={`font-sans text-label-md ${CLASE_PROVEEDOR}`}>
+                  {p.proveedor?.razon_social ?? ''}
                 </span>
               </label>
             ) : (
@@ -141,8 +143,8 @@ export function ListaSeleccionProductos<P extends ProductoSeleccionable>({
                 <span id={`${id}-nom-${p.id}`} className="text-ink [overflow-wrap:anywhere]">
                   {nombreConMarca(p)}
                 </span>
-                <span id={`${id}-prv-${p.id}`} className="ml-auto text-ink-soft">
-                  {p.proveedor?.razon_social ?? 'Sin proveedor'}
+                <span id={`${id}-prv-${p.id}`} className={`ml-auto text-right ${CLASE_PROVEEDOR}`}>
+                  {p.proveedor?.razon_social ?? ''}
                 </span>
               </label>
             )}

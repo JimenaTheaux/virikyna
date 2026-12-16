@@ -5,6 +5,7 @@ import { formatCurrency, formatFechaHora, formatFechaCortaLocal } from '../../..
 import { textoParaBuscar } from '../../../lib/texto'
 import { friendlyError } from '../../../lib/supabaseErrors'
 import { Modal } from '../Modal'
+import { ProveedorTexto } from '../ProveedorTexto'
 import { ConfirmDialog } from '../ConfirmDialog'
 import {
   ORIGEN_PRECIO_LABEL,
@@ -80,6 +81,7 @@ function ListadoImpresion({ filas, titulo, onListo }: { filas: CambioPrecio[]; t
             <th className="w-8 py-1">✓</th>
             <th className="py-1">Producto</th>
             <th className="py-1">Marca</th>
+            <th className="py-1">Proveedor</th>
             <th className="py-1">Código</th>
             <th className="py-1 text-right">Etiqueta</th>
             <th className="py-1 text-right">Precio nuevo</th>
@@ -93,6 +95,7 @@ function ListadoImpresion({ filas, titulo, onListo }: { filas: CambioPrecio[]; t
               </td>
               <td className="py-1.5 pr-2">{f.nombre}</td>
               <td className="py-1.5 pr-2">{f.marca ?? ''}</td>
+              <td className="py-1.5 pr-2 font-semibold">{f.proveedor ?? ''}</td>
               <td className="py-1.5 pr-2 font-mono text-[9pt]">{f.codigoBarras ?? f.codigoInterno ?? ''}</td>
               <td className="whitespace-nowrap py-1.5 pr-3 text-right">{f.precioAnterior === null ? 'Nuevo' : formatCurrency(f.precioAnterior)}</td>
               <td className="whitespace-nowrap py-1.5 text-right text-[13pt] font-bold">{formatCurrency(f.precioActual)}</td>
@@ -125,7 +128,7 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
   const filas = query.data ?? []
   const q = textoParaBuscar(busqueda)
   const visibles = q
-    ? filas.filter((f) => textoParaBuscar(`${f.nombre} ${f.marca ?? ''} ${f.codigoBarras ?? ''} ${f.codigoInterno ?? ''}`).includes(q))
+    ? filas.filter((f) => textoParaBuscar(`${f.nombre} ${f.marca ?? ''} ${f.proveedor ?? ''} ${f.codigoBarras ?? ''} ${f.codigoInterno ?? ''}`).includes(q))
     : filas
   const marcables = visibles.filter((f) => f.pendiente)
   const elegidas = marcables.filter((f) => seleccion.has(f.productoId))
@@ -193,8 +196,8 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
             type="search"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar producto, marca o código"
-            aria-label="Buscar producto, marca o código"
+            placeholder="Buscar producto, marca, proveedor o código"
+            aria-label="Buscar producto, marca, proveedor o código"
             className="min-w-[12rem] flex-1 rounded border border-line bg-surface px-3 py-2 font-sans text-body-md text-ink outline-none focus:border-accent"
           />
           <button
@@ -238,7 +241,7 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
                 <col className="w-10" />
                 <col className="w-[8.5rem]" />
                 <col />
-                <col className="w-32" />
+                <col className="w-40" />
                 <col className="w-[13.5rem]" />
                 <col className="w-20" />
                 <col className="w-24" />
@@ -257,7 +260,9 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
                   </th>
                   <th className="px-2 py-2">Fecha</th>
                   <th className="px-2 py-2">Producto</th>
-                  <th className="px-2 py-2">Marca</th>
+                  <th className="px-2 py-2">
+                    Marca <span className="font-normal normal-case">/</span> Proveedor
+                  </th>
                   <th className="px-2 py-2">Etiqueta → Actual</th>
                   <th className="px-2 py-2 text-right">Var.</th>
                   <th className="px-2 py-2">Origen</th>
@@ -294,8 +299,12 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
                     <td className="truncate px-2 py-1 text-ink" title={f.nombre}>
                       {f.nombre}
                     </td>
-                    <td className="truncate px-2 py-1 text-ink-soft" title={f.marca ?? undefined}>
-                      {f.marca ?? '—'}
+                    {/* docs/81: marca arriba, proveedor (si tiene) debajo en violeta. */}
+                    <td className="px-2 py-1">
+                      <span className="block truncate text-ink-soft" title={f.marca ?? undefined}>
+                        {f.marca ?? '—'}
+                      </span>
+                      <ProveedorTexto nombre={f.proveedor} etiqueta className="block truncate" />
                     </td>
                     <td className="px-2 py-1">
                       <Precios fila={f} />

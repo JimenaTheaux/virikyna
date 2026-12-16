@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { formatCantidad, type VentaPorProducto } from '@virikyna/shared'
+import { formatCantidad, ProveedorTexto, type VentaPorProducto } from '@virikyna/shared'
 
 const MAX_REPONER = 4
 
@@ -25,8 +25,12 @@ export function Reponer({ filas, loading }: { filas: VentaPorProducto[]; loading
         <ul className="flex flex-col divide-y divide-table-divider">
           {visibles.map((f) => (
             <li key={f.productoId} className="flex items-baseline justify-between gap-2 py-1.5 font-sans text-label-md">
-              <span className="min-w-0 truncate text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
-                {f.nombre}
+              {/* docs/81: el proveedor debajo, para saber a quién pedirle. */}
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
+                  {f.nombre}
+                </span>
+                <ProveedorTexto nombre={f.proveedor} etiqueta className="block truncate" />
               </span>
               <span
                 className="shrink-0 whitespace-nowrap text-ink-soft"

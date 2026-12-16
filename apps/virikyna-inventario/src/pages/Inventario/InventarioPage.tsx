@@ -279,7 +279,12 @@ export function InventarioPage() {
               onClick={() => setModal({ tipo: 'editar', producto })}
               className={`w-full rounded-lg border border-line bg-surface p-4 text-left shadow-sm active:bg-bg ${inactivo ? 'opacity-60' : ''}`}
             >
-              <ProductoLinea producto={producto} precio={producto.precio_venta} tamano="card">
+              <ProductoLinea
+                producto={producto}
+                precio={producto.precio_venta}
+                tamano="card"
+                proveedor={producto.proveedor?.razon_social}
+              >
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <BadgeStock stock={stockTotal(producto)} minimo={Number(producto.stock_minimo)} variante="linea" />
                   {inactivo && <EstadoBadge variant="neutral">INACTIVO</EstadoBadge>}

@@ -38,6 +38,7 @@ export type ProductoParaPrecios = {
 export type FilaVistaPreviaPrecio = {
   id: string
   nombre: string
+  proveedor: string | null // docs/81: se muestra en violeta debajo del nombre
   manual: boolean // precio manual: el % va sobre el precio y el costo no cambia
   costoActual: number | null // null con precio manual
   costoNuevo: number | null
@@ -102,6 +103,7 @@ export function useActualizarPrecios({ supabase, productos, seleccionInicial = [
         return {
           id: p.id,
           nombre: nombreConMarca(p),
+          proveedor: p.proveedor?.razon_social ?? null,
           manual: true,
           costoActual: null,
           costoNuevo: null,
@@ -117,6 +119,7 @@ export function useActualizarPrecios({ supabase, productos, seleccionInicial = [
       return {
         id: p.id,
         nombre: nombreConMarca(p),
+        proveedor: p.proveedor?.razon_social ?? null,
         manual: false,
         costoActual: p.costo,
         costoNuevo,

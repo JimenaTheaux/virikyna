@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  CeldaProducto,
   formatCantidad,
   formatCurrency,
   ProductosVendidosModal,
@@ -70,10 +71,7 @@ export function TopProductos({
             {top.map((f, i) => (
               <tr key={f.productoId} className="border-b border-table-divider last:border-0 even:bg-table-row-alt">
                 <td className="px-2 py-1 text-ink-soft">{i + 1}</td>
-                <td className="truncate px-2 py-1 text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
-                  {f.nombre}
-                  {f.marca && <span className="text-ink-soft"> · {f.marca}</span>}
-                </td>
+                <CeldaProducto fila={f} />
                 <td className={`px-2 py-1 text-right ${medida === 'unidades' ? 'font-semibold text-ink' : 'text-ink-soft'}`}>
                   {formatCantidad(f.unidades)}
                 </td>

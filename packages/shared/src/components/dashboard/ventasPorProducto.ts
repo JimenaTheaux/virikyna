@@ -7,6 +7,8 @@ export type VentaPorProducto = {
   productoId: string
   nombre: string
   marca: string | null
+  proveedorId: string | null // docs/81: proveedor actual del producto
+  proveedor: string | null
   unidades: number
   importe: number
   stockActual: number
@@ -38,6 +40,8 @@ export async function fetchVentasPorProducto(
     producto_id: string
     nombre: string
     marca: string | null
+    proveedor_id?: string | null // docs/81 (undefined con la base anterior)
+    proveedor?: string | null
     unidades: number | string
     importe: number | string
     stock_actual: number | string
@@ -49,6 +53,8 @@ export async function fetchVentasPorProducto(
     productoId: f.producto_id,
     nombre: f.nombre,
     marca: f.marca,
+    proveedorId: f.proveedor_id ?? null,
+    proveedor: f.proveedor ?? null,
     unidades: Number(f.unidades),
     importe: Number(f.importe),
     stockActual: Number(f.stock_actual),

@@ -21,6 +21,7 @@ export type CambioPrecio = {
   productoId: string
   nombre: string
   marca: string | null
+  proveedor: string | null // docs/81
   codigoBarras: string | null
   codigoInterno: string | null
   fechaCambio: string // timestamptz
@@ -52,6 +53,7 @@ export async function fetchCambiosPrecio(supabase: SupabaseClient, vista: VistaC
     producto_id: string
     nombre: string
     marca: string | null
+    proveedor: string | null // docs/81 (undefined con la base anterior)
     codigo_barras: string | null
     codigo_interno: string | null
     fecha_cambio: string
@@ -67,6 +69,7 @@ export async function fetchCambiosPrecio(supabase: SupabaseClient, vista: VistaC
     productoId: f.producto_id,
     nombre: f.nombre,
     marca: f.marca,
+    proveedor: f.proveedor ?? null,
     codigoBarras: f.codigo_barras,
     codigoInterno: f.codigo_interno,
     fechaCambio: f.fecha_cambio,

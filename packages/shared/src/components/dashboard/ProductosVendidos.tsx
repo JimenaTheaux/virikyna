@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatCantidad } from '../../../lib/cargaInicial'
 import { formatCurrency } from '../../../lib/format'
-import { CeldaStock, separarVendidos } from './columnas'
+import { CeldaProducto, CeldaStock, separarVendidos } from './columnas'
 import { ProductosVendidosModal } from './ProductosVendidosModal'
 import type { VentaPorProducto } from './ventasPorProducto'
 
@@ -69,10 +69,7 @@ export function ProductosVendidos({
             <tbody>
               {filas.map((f) => (
                 <tr key={f.productoId} className="border-b border-table-divider last:border-0 even:bg-table-row-alt">
-                  <td className="truncate px-2 py-1 text-ink" title={f.marca ? `${f.nombre} · ${f.marca}` : f.nombre}>
-                    {f.nombre}
-                    {f.marca && <span className="text-ink-soft"> · {f.marca}</span>}
-                  </td>
+                  <CeldaProducto fila={f} />
                   <td className="px-2 py-1 text-right font-semibold text-ink">{formatCantidad(f.unidades)}</td>
                   <td className="whitespace-nowrap px-2 py-1 text-right text-ink">{formatCurrency(f.importe)}</td>
                   <CeldaStock fila={f} />
