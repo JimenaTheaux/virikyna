@@ -96,7 +96,7 @@ export function CeldaProducto({ fila: f }: { fila: Pick<VentaPorProducto, 'nombr
         {f.nombre}
         {f.marca && <span className="text-ink-soft"> · {f.marca}</span>}
       </span>
-      <ProveedorTexto nombre={f.proveedor} etiqueta className="block truncate font-sans text-label-md" />
+      <ProveedorTexto nombre={f.proveedor} etiqueta className="block truncate" />
     </td>
   )
 }

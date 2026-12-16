@@ -134,7 +134,7 @@ export function ListaSeleccionProductos<P extends ProductoSeleccionable>({
                   {nombreConMarca(p)}
                 </span>
                 {/* docs/81: proveedor en violeta; sin proveedor, nada. */}
-                <span id={`${id}-prv-${p.id}`} className={`font-sans text-label-md ${CLASE_PROVEEDOR}`}>
+                <span id={`${id}-prv-${p.id}`} className={CLASE_PROVEEDOR}>
                   {p.proveedor?.razon_social ?? ''}
                 </span>
               </label>
