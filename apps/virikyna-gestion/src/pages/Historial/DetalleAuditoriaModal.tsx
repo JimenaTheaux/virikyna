@@ -58,6 +58,8 @@ export function DetalleAuditoriaModal({ auditoria, ventaEstado, eliminado = fals
   )
 
   const revertible = eliminado ? null : accionRevertible(auditoria, ventaEstado)
+  // docs/82: revertir el movimiento de un retiro de caja también lo saca de la caja del local.
+  const esRetiro = auditoria.tabla_afectada === 'movimientos_cuenta' && despues?.tipo === 'retiro'
 
   // Campos que apuntan a otra factura de compra (copiada_de_id, docs/33): se muestran con su
   // comprobante y abren su detalle, en vez del UUID.
@@ -254,7 +256,9 @@ export function DetalleAuditoriaModal({ auditoria, ventaEstado, eliminado = fals
                 ? 'La venta se anula y el stock vuelto se repone. Esta acción queda registrada como una acción nueva, nunca borra la original.'
                 : esPagoMixto
                   ? `Se revierten los ${medios.length || 'distintos'} medios del pago (egresos, movimientos de cuenta y cheques) y sus aplicaciones. Esto genera una acción nueva que compensa a la original — nunca se borra ni se pisa lo que pasó.`
-                  : 'Esto genera una acción nueva que compensa a la original — nunca se borra ni se pisa lo que pasó.'}
+                  : esRetiro
+                    ? 'El retiro vuelve a la cuenta Efectivo y sale también de la caja del local, así el cierre de ese día ya no lo cuenta. Si el cierre Z de ese día ya se hizo, no se puede revertir desde acá. Si en realidad fue un gasto, cargalo después como egreso.'
+                    : 'Esto genera una acción nueva que compensa a la original — nunca se borra ni se pisa lo que pasó.'}
             </p>
 
             {revertible.tipo === 'venta' && (

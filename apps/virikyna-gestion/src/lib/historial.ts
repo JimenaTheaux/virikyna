@@ -137,8 +137,10 @@ export function accionRevertible(a: Auditoria, ventaEstado?: string): AccionReve
   }
   if (a.accion === 'alta' && ['pagos_proveedor', 'pagos_cliente', 'movimientos_cuenta'].includes(a.tabla_afectada)) {
     // docs/76: una compensación se revierte entera desde la cuenta corriente, no un lado suelto.
-    const v = a.valores_nuevos as { compensacion_id?: string | null } | null
+    const v = a.valores_nuevos as { compensacion_id?: string | null; tipo?: string; revierte_movimiento_id?: string | null } | null
     if (v?.compensacion_id) return null
+    // docs/82: la corrección de un retiro no se revierte (el retiro ya salió de la caja del local).
+    if (a.tabla_afectada === 'movimientos_cuenta' && v?.tipo === 'retiro' && v.revierte_movimiento_id) return null
     return { tipo: 'movimiento' }
   }
   return null
