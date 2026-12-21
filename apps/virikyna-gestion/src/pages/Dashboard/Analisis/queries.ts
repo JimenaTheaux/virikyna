@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cargarProductosInventario,
   mapearFilaAnalisis,
@@ -17,6 +17,41 @@ export function useAnalisisPrecios() {
       const { data, error } = await supabase.rpc('analisis_precios_productos')
       if (error) throw error
       return ((data ?? []) as FilaAnalisisPrecioDb[]).map(mapearFilaAnalisis)
+    },
+  })
+}
+
+const PAGINA_ITEMS = 1000 // máximo de filas por consulta de la API
+
+// Productos con ventas entre dos fechas (inclusive, hora argentina), con el mismo criterio que
+// `ultima_venta` en analisis_precios_productos: sin anuladas ni internas. Solo se pide con un "hasta"
+// anterior a hoy (`activo`); hasta hoy alcanza con la última venta.
+export function useVendidosEntre(desde: string, hasta: string, activo: boolean) {
+  return useQuery({
+    queryKey: ['analisis', 'vendidos', desde, hasta],
+    enabled: activo,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const pagina = (n: number) =>
+        supabase
+          .from('venta_items')
+          .select('producto_id, venta:ventas!inner(id)', { count: n === 0 ? 'exact' : undefined })
+          .gte('venta.created_at', `${desde}T00:00:00-03:00`)
+          .lte('venta.created_at', `${hasta}T23:59:59.999999-03:00`)
+          .neq('venta.estado', 'anulada')
+          .is('venta.estado_interno', null)
+          .order('id')
+          .range(n * PAGINA_ITEMS, (n + 1) * PAGINA_ITEMS - 1)
+      const primera = await pagina(0)
+      if (primera.error) throw primera.error
+      const paginas = Math.ceil((primera.count ?? 0) / PAGINA_ITEMS)
+      const resto = await Promise.all(Array.from({ length: Math.max(0, paginas - 1) }, (_, i) => pagina(i + 1)))
+      const ids = new Set<string>()
+      for (const r of [primera, ...resto]) {
+        if (r.error) throw r.error
+        for (const it of r.data ?? []) if (it.producto_id) ids.add(it.producto_id)
+      }
+      return ids
     },
   })
 }

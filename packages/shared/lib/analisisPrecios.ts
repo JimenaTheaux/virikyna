@@ -5,11 +5,13 @@ import { textoParaBuscar } from './texto.ts'
 // cambiar los días o un filtro no vuelve a consultar.
 //
 // Dos listas, para las dos decisiones de la dueña:
-//   · liquidar — QUIETOS: no se venden hace N días (o nunca desde que arrancó el sistema) y el precio
-//     no cambió hace M días. Primero lo que más plata tiene parada (stock × precio).
-//   · subir — SE VENDEN CON PRECIO VIEJO: vendieron en los últimos N días pero el precio no cambió
-//     hace M días. Primero lo que más se vende.
-// El alta cuenta como cambio de precio: un producto cargado hace menos de M días no aparece.
+//   · liquidar — QUIETOS: sin ventas entre "desde" y "hasta" (o nunca vendidos) y con el precio sin
+//     cambiar desde una fecha. Primero lo que más plata tiene parada (stock × precio).
+//   · subir — SE VENDEN CON PRECIO VIEJO: con ventas entre "desde" y "hasta" y el precio sin cambiar
+//     desde una fecha. Primero lo que más se vende.
+// Las fechas las elige la dueña (2026-12-21; antes eran 30/45/60/90 días fijos) y son inclusive. El
+// precio no lleva "hasta": siempre es hasta hoy, así lo que ya se actualizó sale de la lista.
+// El alta cuenta como cambio de precio: un producto cargado después de esa fecha no aparece.
 
 export type FilaAnalisisPrecio = {
   productoId: string
@@ -36,8 +38,10 @@ export type TipoPrecioFiltro = 'todos' | 'manual' | 'costo'
 
 export type FiltrosAnalisis = {
   modo: ModoAnalisis
-  diasSinVenta: number // liquidar: sin vender hace ≥ N días · subir: vendió en los últimos N días
-  diasPrecio: number // precio sin cambiar hace ≥ M días
+  // Fechas YYYY-MM-DD, inclusive. '' = por defecto: últimos 45 días / hasta hoy (ver fechasAnalisis).
+  ventaDesde: string
+  ventaHasta: string
+  precioDesde: string
   q: string
   marca: string // '' = todas
   proveedor: string // id; '' = todos
@@ -46,13 +50,13 @@ export type FiltrosAnalisis = {
 }
 
 export const DIAS_POR_DEFECTO = 45 // decisión de la dueña, 2026-12-16
-export const OPCIONES_DIAS = [30, 45, 60, 90] as const
 export const DIAS_REVISADO = 60
 
 export const FILTROS_ANALISIS_INICIALES: FiltrosAnalisis = {
   modo: 'liquidar',
-  diasSinVenta: DIAS_POR_DEFECTO,
-  diasPrecio: DIAS_POR_DEFECTO,
+  ventaDesde: '',
+  ventaHasta: '',
+  precioDesde: '',
   q: '',
   marca: '',
   proveedor: '',
@@ -79,6 +83,25 @@ export function diasDesde(iso: string, hoy: string): number {
   return Math.max(0, Math.round((hasta - desde) / 86_400_000))
 }
 
+export type FechasAnalisis = { ventaDesde: string; ventaHasta: string; precioDesde: string }
+
+// Fechas efectivas de los filtros. Los '' se resuelven acá y no al guardarlos: con la app abierta de un
+// día para el otro, "hasta hoy" sigue siendo hoy.
+export function fechasAnalisis(filtros: Partial<FechasAnalisis>, hoy: string): FechasAnalisis {
+  const porDefecto = new Date(Date.parse(`${hoy}T00:00:00Z`) - (DIAS_POR_DEFECTO - 1) * 86_400_000).toISOString().slice(0, 10)
+  return {
+    ventaDesde: filtros.ventaDesde || porDefecto,
+    ventaHasta: filtros.ventaHasta || hoy,
+    precioDesde: filtros.precioDesde || porDefecto,
+  }
+}
+
+// Días seleccionados entre dos fechas, contando las dos puntas. 0 = al revés ("desde" después de "hasta").
+export function diasSeleccionados(desde: string, hasta: string): number {
+  const dias = Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000) + 1
+  return Math.max(0, dias)
+}
+
 export function plataParada(f: Pick<FilaAnalisisPrecio, 'stock' | 'precioVenta'>): number {
   return Math.round(f.stock * f.precioVenta * 100) / 100
 }
@@ -88,12 +111,22 @@ export function revisadoVigente(f: Pick<FilaAnalisisPrecio, 'revisadoHasta'>, ho
 }
 
 // ¿Entra en la lista del modo? (sin búsqueda ni filtros de marca/proveedor/precio/revisados)
-export function cumpleCriterio(f: FilaAnalisisPrecio, filtros: Pick<FiltrosAnalisis, 'modo' | 'diasSinVenta' | 'diasPrecio'>, hoy: string): boolean {
+// `vendidos`: productos con ventas entre las fechas. Hace falta solo con un "hasta" anterior a hoy: ahí
+// la última venta puede ser posterior al período y no dice si además vendió adentro.
+export function cumpleCriterio(
+  f: FilaAnalisisPrecio,
+  filtros: Pick<FiltrosAnalisis, 'modo'> & Partial<FechasAnalisis>,
+  hoy: string,
+  vendidos?: ReadonlySet<string>,
+): boolean {
   if (f.stock <= 0) return false
-  if (diasDesde(f.ultimoCambioPrecio, hoy) < filtros.diasPrecio) return false
-  const diasVenta = f.ultimaVenta ? diasDesde(f.ultimaVenta, hoy) : null
-  if (filtros.modo === 'liquidar') return diasVenta === null || diasVenta >= filtros.diasSinVenta
-  return diasVenta !== null && diasVenta < filtros.diasSinVenta
+  const { ventaDesde, ventaHasta, precioDesde } = fechasAnalisis(filtros, hoy)
+  if (ventaDesde > ventaHasta || precioDesde > hoy) return false
+  if (fechaAR(f.ultimoCambioPrecio) >= precioDesde) return false
+  const ultima = f.ultimaVenta ? fechaAR(f.ultimaVenta) : null
+  const vendio =
+    ultima !== null && ultima >= ventaDesde && (ultima <= ventaHasta || ventaHasta >= hoy || (vendidos?.has(f.productoId) ?? false))
+  return filtros.modo === 'liquidar' ? !vendio : vendio
 }
 
 export function textoBusquedaAnalisis(f: FilaAnalisisPrecio): string {
@@ -101,14 +134,24 @@ export function textoBusquedaAnalisis(f: FilaAnalisisPrecio): string {
 }
 
 // Criterio del modo + revisados. Base de los contadores por marca/proveedor (antes de esos filtros).
-export function filtrarPorCriterio(filas: FilaAnalisisPrecio[], filtros: FiltrosAnalisis, hoy: string): FilaAnalisisPrecio[] {
-  return filas.filter((f) => cumpleCriterio(f, filtros, hoy) && revisadoVigente(f, hoy) === filtros.revisados)
+export function filtrarPorCriterio(
+  filas: FilaAnalisisPrecio[],
+  filtros: FiltrosAnalisis,
+  hoy: string,
+  vendidos?: ReadonlySet<string>,
+): FilaAnalisisPrecio[] {
+  return filas.filter((f) => cumpleCriterio(f, filtros, hoy, vendidos) && revisadoVigente(f, hoy) === filtros.revisados)
 }
 
-export function filtrarAnalisis(filas: FilaAnalisisPrecio[], filtros: FiltrosAnalisis, hoy: string): FilaAnalisisPrecio[] {
+export function filtrarAnalisis(
+  filas: FilaAnalisisPrecio[],
+  filtros: FiltrosAnalisis,
+  hoy: string,
+  vendidos?: ReadonlySet<string>,
+): FilaAnalisisPrecio[] {
   const q = textoParaBuscar(filtros.q)
   const palabras = q ? q.split(/\s+/) : []
-  return filtrarPorCriterio(filas, filtros, hoy).filter((f) => {
+  return filtrarPorCriterio(filas, filtros, hoy, vendidos).filter((f) => {
     if (filtros.marca && (f.marca ?? '') !== filtros.marca) return false
     if (filtros.proveedor && f.proveedorId !== filtros.proveedor) return false
     if (filtros.tipoPrecio === 'manual' && !f.precioManual) return false

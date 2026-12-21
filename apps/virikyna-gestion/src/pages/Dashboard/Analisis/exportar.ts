@@ -1,6 +1,8 @@
 import {
   diasDesde,
+  diasSeleccionados,
   fechaAR,
+  fechasAnalisis,
   formatFechaCorta,
   plataParada,
   type FilaAnalisisPrecio,
@@ -13,17 +15,17 @@ export const TITULO_MODO: Record<FiltrosAnalisis['modo'], string> = {
   subir: 'Para subir — se venden con precio viejo',
 }
 
-// "Quietos: sin vender hace 45 días o más · precio sin cambiar hace 45 días o más · marca BLUMEN ·
-// 16/12/2026 · 312 productos". Va como subtítulo del Excel y del PDF.
+// "Sin ventas del 02/11/2026 al 16/12/2026 (45 días) · precio sin cambiar desde el 02/11/2026 ·
+// marca BLUMEN · 16/12/2026 · 312 productos". Va como subtítulo del Excel y del PDF.
 export function describirFiltros(
   filtros: FiltrosAnalisis,
   extras: { marca?: string; proveedor?: string; cantidad: number; hoy: string; soloTildados?: boolean },
 ): string {
+  const { ventaDesde, ventaHasta, precioDesde } = fechasAnalisis(filtros, extras.hoy)
+  const dias = diasSeleccionados(ventaDesde, ventaHasta)
   const partes = [
-    filtros.modo === 'liquidar'
-      ? `Sin vender hace ${filtros.diasSinVenta} días o más (o nunca)`
-      : `Vendieron en los últimos ${filtros.diasSinVenta} días`,
-    `precio sin cambiar hace ${filtros.diasPrecio} días o más`,
+    `${filtros.modo === 'liquidar' ? 'Sin ventas' : 'Con ventas'} del ${formatFechaCorta(ventaDesde)} al ${formatFechaCorta(ventaHasta)} (${dias} día${dias === 1 ? '' : 's'})`,
+    `precio sin cambiar desde el ${formatFechaCorta(precioDesde)}`,
   ]
   if (extras.marca) partes.push(`marca ${extras.marca}`)
   if (extras.proveedor) partes.push(`proveedor ${extras.proveedor}`)

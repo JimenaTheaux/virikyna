@@ -171,7 +171,7 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
   const titulo = 'Cambios de precio'
 
   return (
-    <Modal title={titulo} onClose={onClose} widthClassName="max-w-[980px]" dialogo={{ onEscape: onClose }}>
+    <Modal title={titulo} onClose={onClose} widthClassName="max-w-[1280px]" dialogo={{ onEscape: onClose }}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div role="tablist" aria-label="Vista" className="flex gap-1 rounded-full bg-bg p-0.5">
@@ -235,13 +235,14 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
               : 'Ningún producto coincide con la búsqueda.'}
           </p>
         ) : (
-          <div className="max-h-[50vh] overflow-auto rounded">
-            <table className="w-full table-fixed text-left font-sans text-table-row">
+          <div className="max-h-[calc(100vh-22rem)] min-h-[12rem] overflow-auto rounded">
+            {/* El nombre se lleva el ancho libre y pasa a un segundo renglón si no entra. */}
+            <table className="w-full min-w-[56rem] table-fixed text-left font-sans text-table-row">
               <colgroup>
                 <col className="w-10" />
-                <col className="w-[8.5rem]" />
+                <col className="w-[6.5rem]" />
                 <col />
-                <col className="w-40" />
+                <col className="w-48" />
                 <col className="w-[13.5rem]" />
                 <col className="w-20" />
                 <col className="w-24" />
@@ -296,8 +297,8 @@ export function CambiosPrecioModal({ supabase, onClose }: { supabase: SupabaseCl
                     <td className="whitespace-nowrap px-2 py-1 text-ink-soft" title={formatFechaHora(f.fechaCambio)}>
                       {formatFechaCortaLocal(f.fechaCambio)}
                     </td>
-                    <td className="truncate px-2 py-1 text-ink" title={f.nombre}>
-                      {f.nombre}
+                    <td className="px-2 py-1 text-ink" title={f.nombre}>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{f.nombre}</span>
                     </td>
                     {/* docs/81: marca arriba, proveedor (si tiene) debajo en violeta. */}
                     <td className="px-2 py-1">

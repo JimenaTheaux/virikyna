@@ -6,6 +6,8 @@ import {
   conteoPor,
   cumpleCriterio,
   diasDesde,
+  diasSeleccionados,
+  fechasAnalisis,
   FILTROS_ANALISIS_INICIALES,
   filtrarAnalisis,
   ordenarAnalisis,
@@ -47,7 +49,7 @@ test('diasDesde cuenta días de calendario en hora argentina', () => {
 })
 
 test('liquidar: nunca vendido o sin venta hace ≥ N días, con precio viejo', () => {
-  const f = { modo: 'liquidar' as const, diasSinVenta: 45, diasPrecio: 45 }
+  const f = { modo: 'liquidar' as const } // por defecto: últimos 45 días (02/11 al 16/12)
   assert.equal(cumpleCriterio(fila({ nombre: 'NUNCA' }), f, HOY), true)
   assert.equal(cumpleCriterio(fila({ nombre: 'VIEJA', ultimaVenta: dia('2026-11-01') }), f, HOY), true) // 45 días justos
   assert.equal(cumpleCriterio(fila({ nombre: 'RECIENTE', ultimaVenta: dia('2026-11-02') }), f, HOY), false)
@@ -58,7 +60,7 @@ test('liquidar: nunca vendido o sin venta hace ≥ N días, con precio viejo', (
 })
 
 test('subir: vendió en los últimos N días con el precio sin cambiar hace ≥ M', () => {
-  const f = { modo: 'subir' as const, diasSinVenta: 45, diasPrecio: 45 }
+  const f = { modo: 'subir' as const }
   assert.equal(cumpleCriterio(fila({ nombre: 'VENDE', ultimaVenta: dia('2026-12-10') }), f, HOY), true)
   assert.equal(cumpleCriterio(fila({ nombre: 'NUNCA' }), f, HOY), false)
   assert.equal(cumpleCriterio(fila({ nombre: 'VIEJA', ultimaVenta: dia('2026-11-01') }), f, HOY), false)
@@ -66,6 +68,32 @@ test('subir: vendió en los últimos N días con el precio sin cambiar hace ≥ 
     cumpleCriterio(fila({ nombre: 'YA SUBIDO', ultimaVenta: dia('2026-12-10'), ultimoCambioPrecio: dia('2026-12-05') }), f, HOY),
     false,
   )
+})
+
+test('fechas: por defecto 45 días hasta hoy, y días contando las dos puntas', () => {
+  assert.deepEqual(fechasAnalisis(FILTROS_ANALISIS_INICIALES, HOY), { ventaDesde: '2026-11-02', ventaHasta: HOY, precioDesde: '2026-11-02' })
+  assert.equal(diasSeleccionados('2026-11-02', HOY), 45)
+  assert.equal(diasSeleccionados(HOY, HOY), 1)
+  assert.equal(diasSeleccionados(HOY, '2026-12-15'), 0) // al revés
+})
+
+test('desde/hasta a mano: las puntas entran, y "hasta" pasado usa las ventas del período', () => {
+  const p = { ventaDesde: '2026-11-10', ventaHasta: '2026-11-20', precioDesde: '2026-11-02' }
+  const vende = (ultima: string, vendidos?: Set<string>) =>
+    cumpleCriterio(fila({ nombre: 'P', ultimaVenta: ultima }), { modo: 'subir', ...p }, HOY, vendidos)
+  assert.equal(vende(dia('2026-11-10')), true)
+  assert.equal(vende('2026-11-21T02:00:00Z'), true) // 23:00 del 20/11 en Argentina
+  assert.equal(vende(dia('2026-11-09')), false)
+  // Última venta posterior al período: depende de si además vendió adentro.
+  assert.equal(vende(dia('2026-12-10'), new Set(['P'])), true)
+  assert.equal(vende(dia('2026-12-10'), new Set()), false)
+  const quieto = fila({ nombre: 'P', ultimaVenta: dia('2026-12-10') })
+  assert.equal(cumpleCriterio(quieto, { modo: 'liquidar', ...p }, HOY, new Set()), true)
+  assert.equal(cumpleCriterio(quieto, { modo: 'liquidar', ...p }, HOY, new Set(['P'])), false)
+  // Precio cambiado el mismo día elegido, o después: no entra. Fechas al revés: nada.
+  assert.equal(cumpleCriterio(fila({ nombre: 'P', ultimoCambioPrecio: dia('2026-11-02') }), { modo: 'liquidar', ...p }, HOY), false)
+  assert.equal(cumpleCriterio(fila({ nombre: 'P', ultimoCambioPrecio: dia('2026-11-01') }), { modo: 'liquidar', ...p }, HOY), true)
+  assert.equal(cumpleCriterio(fila({ nombre: 'P' }), { modo: 'liquidar', ...p, ventaDesde: '2026-11-25' }, HOY), false)
 })
 
 test('filtros: búsqueda por palabras, marca, proveedor, tipo de precio y revisados', () => {

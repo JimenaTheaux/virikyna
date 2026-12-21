@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   conteoPor,
   ConfirmDialog,
@@ -7,18 +7,19 @@ import {
   descargarPdfTabla,
   descargarXlsx,
   diasDesde,
+  diasSeleccionados,
   EstadoBadge,
   FILTROS_ANALISIS_INICIALES,
   filtrarAnalisis,
   filtrarPorCriterio,
   fechaAR,
+  fechasAnalisis,
   formatCantidad,
   formatCurrency,
   formatFechaCorta,
   friendlyError,
   hoyAR,
   MostrarMas,
-  OPCIONES_DIAS,
   ORDEN_POR_MODO,
   ordenarAnalisis,
   plataParada,
@@ -39,7 +40,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { ProductoFormModal } from '../../Inventario/ProductoFormModal'
 import { ActualizarPreciosModal } from '../../Inventario/ActualizarPreciosModal'
 import { describirFiltros, nombreExport, tablaExcel, tablaPdf, TITULO_MODO } from './exportar'
-import { useAnalisisPrecios, useMarcarRevisado, useProductosYProveedores, useRecargarAnalisis } from './queries'
+import { useAnalisisPrecios, useMarcarRevisado, useProductosYProveedores, useRecargarAnalisis, useVendidosEntre } from './queries'
 
 const PAGINA = 100
 const CLAVE_FILTROS = 'dashboard:analisis:filtros'
@@ -65,6 +66,42 @@ const BOTON_PRIMARIO = `h-10 whitespace-nowrap rounded bg-accent-dark px-4 font-
 
 function hace(dias: number): string {
   return dias === 0 ? 'hoy' : dias === 1 ? 'hace 1 día' : `hace ${dias} días`
+}
+
+// Fecha a mano. Escribiendo con el teclado pasan valores intermedios (año 0002): quedan en el campo y
+// se avisan recién cuando la fecha es posible (2020 en adelante, hasta `max`). Al salir, vuelve a la vigente.
+function CampoFecha({ label, value, max, onChange }: { label: string; value: string; max: string; onChange: (v: string) => void }) {
+  const [texto, setTexto] = useState(value)
+  useEffect(() => setTexto(value), [value])
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={texto}
+      min="2020-01-01"
+      max={max}
+      onChange={(e) => {
+        const v = e.target.value
+        setTexto(v)
+        if (v >= '2020-01-01' && v <= max) onChange(v)
+      }}
+      onBlur={() => setTexto(value)}
+      className={CONTROL}
+    />
+  )
+}
+
+// "45 días seleccionados", debajo de las fechas.
+function DiasSeleccionados({ dias }: { dias: number }) {
+  return dias > 0 ? (
+    <span className="font-sans text-label-md font-semibold text-accent-darker" aria-live="polite">
+      {dias} día{dias === 1 ? '' : 's'} seleccionado{dias === 1 ? '' : 's'}
+    </span>
+  ) : (
+    <span className="font-sans text-label-md font-semibold text-error" role="alert">
+      "Desde" es posterior a "hasta"
+    </span>
+  )
 }
 
 // Dashboard › Análisis › Precios para revisar (docs/81). Dos listas: lo QUIETO para liquidar y lo que
@@ -106,22 +143,41 @@ export function PreciosParaRevisar() {
     setMensaje(null)
   }
 
-  const todas = analisis.data ?? []
-  const delCriterio = useMemo(() => filtrarPorCriterio(todas, filtros, hoy), [todas, filtros, hoy])
+  const { ventaDesde, ventaHasta, precioDesde } = fechasAnalisis(filtros, hoy)
+  const diasVentas = diasSeleccionados(ventaDesde, ventaHasta)
+  // Con un "hasta" pasado hay que saber quién vendió adentro del período. Medio segundo de espera:
+  // eligiendo la fecha con el teclado pasan varias.
+  const [periodo, setPeriodo] = useState({ ventaDesde, ventaHasta })
+  useEffect(() => {
+    const t = setTimeout(() => setPeriodo({ ventaDesde, ventaHasta }), 500)
+    return () => clearTimeout(t)
+  }, [ventaDesde, ventaHasta])
+  const usaVendidos = ventaHasta < hoy && diasVentas > 0
+  const periodoAlDia = periodo.ventaDesde === ventaDesde && periodo.ventaHasta === ventaHasta
+  const consulta = useVendidosEntre(periodo.ventaDesde, periodo.ventaHasta, usaVendidos && periodoAlDia)
+  const buscandoVentas = usaVendidos && !consulta.error && (!periodoAlDia || !consulta.data || consulta.isPlaceholderData)
+  const vendidos = usaVendidos ? consulta.data : undefined
+  const cargando = analisis.isPending || buscandoVentas
+
+  // Mientras se buscan las ventas del período (o si falló) no hay lista: con datos de otro período
+  // mostraría, dejaría tildar y exportaría productos que no corresponden.
+  const sinDatos = buscandoVentas || (usaVendidos && !!consulta.error)
+  const todas = useMemo(() => (sinDatos ? [] : (analisis.data ?? [])), [sinDatos, analisis.data])
+  const delCriterio = useMemo(() => filtrarPorCriterio(todas, filtros, hoy, vendidos), [todas, filtros, hoy, vendidos])
   const ordenEfectivo = orden ?? ORDEN_POR_MODO[filtros.modo]
   const filtradas = useMemo(
-    () => ordenarAnalisis(filtrarAnalisis(todas, filtros, hoy), ordenEfectivo),
-    [todas, filtros, hoy, ordenEfectivo],
+    () => ordenarAnalisis(filtrarAnalisis(todas, filtros, hoy, vendidos), ordenEfectivo),
+    [todas, filtros, hoy, vendidos, ordenEfectivo],
   )
   const opcionesMarca = useMemo(() => conteoPor(delCriterio, 'marca'), [delCriterio])
   const opcionesProveedor = useMemo(() => conteoPor(delCriterio, 'proveedor'), [delCriterio])
   // Cantidad de cada lista (para las pestañas), sin búsqueda ni filtros.
   const cantidadPorModo = useMemo(
     () => ({
-      liquidar: filtrarPorCriterio(todas, { ...filtros, modo: 'liquidar' }, hoy).length,
-      subir: filtrarPorCriterio(todas, { ...filtros, modo: 'subir' }, hoy).length,
+      liquidar: filtrarPorCriterio(todas, { ...filtros, modo: 'liquidar' }, hoy, vendidos).length,
+      subir: filtrarPorCriterio(todas, { ...filtros, modo: 'subir' }, hoy, vendidos).length,
     }),
-    [todas, filtros, hoy],
+    [todas, filtros, hoy, vendidos],
   )
 
   const totalStock = filtradas.reduce((acc, f) => acc + f.stock, 0)
@@ -232,11 +288,13 @@ export function PreciosParaRevisar() {
     )
   }
 
-  const error = analisis.error ? friendlyError(analisis.error as never) : null
+  const errorCarga = analisis.error ?? (usaVendidos ? consulta.error : null)
+  const error = errorCarga ? friendlyError(errorCarga as never) : null
+  const entreFechas = `entre el ${formatFechaCorta(ventaDesde)} y ${ventaHasta === hoy ? 'hoy' : `el ${formatFechaCorta(ventaHasta)}`}`
   const explicacion =
     filtros.modo === 'liquidar'
-      ? `Con stock, sin vender hace ${filtros.diasSinVenta} días o más (o nunca desde el 19/10) y con el precio sin cambiar hace ${filtros.diasPrecio} días o más. Primero lo que más plata tiene parada.`
-      : `Se vendieron en los últimos ${filtros.diasSinVenta} días pero el precio no cambia hace ${filtros.diasPrecio} días o más: candidatos a subir. Primero lo que más se vende.`
+      ? `Con stock, sin ventas ${entreFechas} (o nunca vendidos) y con el precio sin cambiar desde el ${formatFechaCorta(precioDesde)}. Primero lo que más plata tiene parada.`
+      : `Se vendieron ${entreFechas} pero el precio no cambia desde el ${formatFechaCorta(precioDesde)}: candidatos a subir. Primero lo que más se vende.`
 
   return (
     <div className="flex flex-col gap-stack-md">
@@ -251,7 +309,7 @@ export function PreciosParaRevisar() {
             ocultarLegend
             opciones={MODOS.map((m) => ({
               value: m.value,
-              label: analisis.data ? `${m.label} · ${cantidadPorModo[m.value]}` : m.label,
+              label: analisis.data && !sinDatos ? `${m.label} · ${cantidadPorModo[m.value]}` : m.label,
             }))}
             value={filtros.modo}
             onChange={(modo) => {
@@ -262,7 +320,7 @@ export function PreciosParaRevisar() {
         </div>
 
         {/* Filtros */}
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-3">
           <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
             <span className="font-sans text-label-md text-ink-soft">Buscar</span>
             <input
@@ -299,36 +357,28 @@ export function PreciosParaRevisar() {
               className="w-60"
             />
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="font-sans text-label-md text-ink-soft">
-              {filtros.modo === 'liquidar' ? 'Sin vender hace' : 'Vendió en los últimos'}
+          <fieldset className="flex flex-col gap-1">
+            <legend className="sr-only">Período de ventas</legend>
+            <span className="font-sans text-label-md text-ink-soft" aria-hidden="true">
+              {filtros.modo === 'liquidar' ? 'Sin ventas desde – hasta' : 'Con ventas desde – hasta'}
             </span>
-            <select
-              value={filtros.diasSinVenta}
-              onChange={(e) => setFiltros({ diasSinVenta: Number(e.target.value) })}
-              className={CONTROL}
-            >
-              {OPCIONES_DIAS.map((d) => (
-                <option key={d} value={d}>
-                  {filtros.modo === 'liquidar' ? `${d} días o más` : `${d} días`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-sans text-label-md text-ink-soft">Precio sin cambiar hace</span>
-            <select
-              value={filtros.diasPrecio}
-              onChange={(e) => setFiltros({ diasPrecio: Number(e.target.value) })}
-              className={CONTROL}
-            >
-              {OPCIONES_DIAS.map((d) => (
-                <option key={d} value={d}>
-                  {d} días o más
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className="flex items-center gap-1">
+              <CampoFecha label="Ventas desde" value={ventaDesde} max={hoy} onChange={(v) => setFiltros({ ventaDesde: v })} />
+              <span className="text-ink-soft" aria-hidden="true">
+                –
+              </span>
+              {/* Hoy se guarda como '' (= siempre hoy). */}
+              <CampoFecha label="Ventas hasta" value={ventaHasta} max={hoy} onChange={(v) => setFiltros({ ventaHasta: v === hoy ? '' : v })} />
+            </div>
+            <DiasSeleccionados dias={diasVentas} />
+          </fieldset>
+          <div className="flex flex-col gap-1">
+            <span className="font-sans text-label-md text-ink-soft" aria-hidden="true">
+              Precio sin cambiar desde
+            </span>
+            <CampoFecha label="Precio sin cambiar desde" value={precioDesde} max={hoy} onChange={(v) => setFiltros({ precioDesde: v })} />
+            <DiasSeleccionados dias={diasSeleccionados(precioDesde, hoy)} />
+          </div>
           <label className="flex flex-col gap-1">
             <span className="font-sans text-label-md text-ink-soft">Tipo de precio</span>
             <select
@@ -343,7 +393,7 @@ export function PreciosParaRevisar() {
               ))}
             </select>
           </label>
-          <label className="flex h-10 items-center gap-2 font-sans text-body-md text-ink">
+          <label className="mt-6 flex h-10 items-center gap-2 font-sans text-body-md text-ink">
             <input
               type="checkbox"
               checked={filtros.revisados}
@@ -352,11 +402,18 @@ export function PreciosParaRevisar() {
             />
             Ver los revisados
           </label>
-          {(filtros.q || filtros.marca || filtros.proveedor || filtros.tipoPrecio !== 'todos') && (
+          {(filtros.q ||
+            filtros.marca ||
+            filtros.proveedor ||
+            filtros.tipoPrecio !== 'todos' ||
+            filtros.ventaDesde ||
+            filtros.ventaHasta ||
+            filtros.precioDesde) && (
             <button
               type="button"
-              onClick={() => setFiltros({ q: '', marca: '', proveedor: '', tipoPrecio: 'todos' })}
-              className={`h-10 rounded px-2 font-sans text-label-bold text-accent-dark hover:bg-accent-light ${FOCO}`}
+              onClick={() => setFiltros({ q: '', marca: '', proveedor: '', tipoPrecio: 'todos', ventaDesde: '', ventaHasta: '', precioDesde: '' })}
+              title="Vuelve a los últimos 45 días, sin búsqueda ni filtros"
+              className={`mt-6 h-10 rounded px-2 font-sans text-label-bold text-accent-dark hover:bg-accent-light ${FOCO}`}
             >
               Limpiar filtros
             </button>
@@ -366,7 +423,7 @@ export function PreciosParaRevisar() {
         {/* Resumen y acciones */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-table-divider pt-3">
           <p className="font-sans text-body-md text-ink" aria-live="polite">
-            {analisis.isPending ? (
+            {cargando ? (
               'Cargando…'
             ) : (
               <>
@@ -485,20 +542,20 @@ export function PreciosParaRevisar() {
             </tr>
           </thead>
           <tbody>
-            {analisis.isPending && (
+            {cargando && (
               <tr>
                 <td colSpan={10} className="px-4 py-4 text-ink-soft">
                   Cargando…
                 </td>
               </tr>
             )}
-            {!analisis.isPending && filtradas.length === 0 && (
+            {!cargando && !error && filtradas.length === 0 && (
               <tr>
                 <td colSpan={10} className="px-4 py-4 text-ink-soft">
                   {delCriterio.length === 0
                     ? filtros.revisados
                       ? 'No hay productos marcados como revisados en esta lista.'
-                      : 'No hay productos en esta lista con estos días.'
+                      : 'No hay productos en esta lista con estas fechas.'
                     : 'Ningún producto coincide con los filtros.'}
                 </td>
               </tr>
