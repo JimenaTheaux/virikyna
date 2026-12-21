@@ -1,5 +1,10 @@
 # Novedades de Virikyna Local
 
+## 0.21.2 — diciembre 2026
+
+### Dashboard
+- **Cambios de precio:** la ventana es más ancha y más alta. El nombre del producto ya no se corta: si es largo, pasa a un segundo renglón, y al pasar el cursor se ve completo.
+
 ## 0.21.1 — diciembre 2026
 
 ### Inventario y Dashboard
